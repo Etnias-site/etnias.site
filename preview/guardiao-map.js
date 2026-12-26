@@ -362,21 +362,21 @@ function create(container, opts = {}) {
   let quickPickCb = null;
   let quickPickTipo = 'queimada';
 
-  let theme = opts.theme || (baseMode === 'view' ? 'planeta' : 'relevo');
+  let theme = opts.theme || 'planeta';
   let showRivers = opts.showRivers !== false;
   let showNature = opts.showNature !== false;
   let showOsm = opts.showOsm !== false;
 
   // Câmera plana (Web Mercator)
   let vb = { x: 0, y: 0, w: MAP_W, h: MAP_H };
-  const minW = 0.5, maxW = MAP_W * 1.12;
+  const minW = 0.12, maxW = MAP_W * 1.12;
 
-  // Câmera 3D Planeta Brasil (zoom suave de 1× até 250× / z=15!)
+  // Câmera 3D Planeta Brasil (zoom suave de 1× até 450× / z=16!)
   const GLOBE_CX = MAP_W / 2;
   const GLOBE_CY = MAP_H / 2;
   const GLOBE_R_BASE = 455;
   const GLOBE_R_MIN = 340;
-  const GLOBE_R_MAX = 220000;
+  const GLOBE_R_MAX = 450000;
   let globe = { lat0: -14.2, lng0: -53.2, r: GLOBE_R_BASE };
 
   let animRaf = 0;
@@ -917,31 +917,62 @@ function create(container, opts = {}) {
 
   topBar.append(styleSel, jumpSel, osmBtn);
 
-  // Busca inteligente de local OU latitude/longitude em TODOS os mapas (Mapa Vivo, Denúncia, Coleta e Vegetação)
+  // Busca inteligente de local OU latitude/longitude em TODOS os mapas (Mapa Vivo, Denúncia, Coleta, Vegetação e Demarcação)
   const parseLatLngInput = raw => {
     const s = String(raw || '').trim();
     if (!s) return null;
-    // Aceita links do Google Maps (@lat,lng ou query=lat,lng ou q=lat,lng)
+    // 1. Links do Google Maps (@lat,lng, ?q=lat,lng, ?query=lat,lng ou !3dlat!4dlng)
+    const mBang = s.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/);
+    if (mBang) {
+      const la = Number(mBang[1]), ln = Number(mBang[2]);
+      if (Math.abs(la) <= 90 && Math.abs(ln) <= 180) return { lat: la, lng: ln };
+    }
     const mUrl = s.match(/(?:@|[?&](?:q|query)=)(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
     if (mUrl) {
       const la = Number(mUrl[1]), ln = Number(mUrl[2]);
       if (Math.abs(la) <= 90 && Math.abs(ln) <= 180) return { lat: la, lng: ln };
     }
-    // Aceita "-3.119, -60.021", "-3.119 -60.021", "-3,119; -60,021"
-    const mNum = s.match(/^(-?\d{1,2}(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:[.,]\d+)?)$/);
-    if (mNum) {
-      const la = Number(mNum[1].replace(',', '.')), ln = Number(mNum[2].replace(',', '.'));
+    // 2. Formato DMS do Google Maps: 3°07'08.4"S 60°01'15.6"W
+    const mDms = s.match(/(\d{1,2})\s*°\s*(\d{1,2})\s*['’′]\s*(\d{1,2}(?:[.,]\d+)?)\s*["”″]?\s*([NSns])\s*[,;\s]+\s*(\d{1,3})\s*°\s*(\d{1,2})\s*['’′]\s*(\d{1,2}(?:[.,]\d+)?)\s*["”″]?\s*([EWOewo])/);
+    if (mDms) {
+      let la = Number(mDms[1]) + Number(mDms[2]) / 60 + Number(mDms[3].replace(',', '.')) / 3600;
+      let ln = Number(mDms[5]) + Number(mDms[6]) / 60 + Number(mDms[7].replace(',', '.')) / 3600;
+      if (/s/i.test(mDms[4])) la = -la;
+      if (/[wo]/i.test(mDms[8])) ln = -ln;
+      if (Math.abs(la) <= 90 && Math.abs(ln) <= 180) return { lat: la, lng: ln };
+    }
+    // 3. Decimal com ou sem °, parênteses ou N/S/E/W: "-3.119027, -60.021731", "3.119° S, 60.021° W"
+    const cleaned = s.replace(/[()]/g, '').replace(/°/g, '').trim();
+    const mCard = cleaned.match(/^(-?\d{1,2}(?:[.,]\d+)?)\s*([NSns])?\s*[,;\s]+\s*(-?\d{1,3}(?:[.,]\d+)?)\s*([EWOewo])?$/);
+    if (mCard) {
+      let la = Number(mCard[1].replace(',', '.')), ln = Number(mCard[3].replace(',', '.'));
+      if (mCard[2] && /s/i.test(mCard[2]) && la > 0) la = -la;
+      if (mCard[4] && /[wo]/i.test(mCard[4]) && ln > 0) ln = -ln;
       if (Number.isFinite(la) && Number.isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180) return { lat: la, lng: ln };
     }
     return null;
   };
-  const dropFlagAt = (la, ln, zoom = 0.05) => {
+  const dropFlagAt = (la, ln, zoom = 0.025) => {
     flyTo(la, ln, zoom);
     if (activeMode() === 'pick') {
       picked = { lat: la, lng: ln, tipo: picked?.tipo || (quickPickCb ? quickPickTipo : (opts.pickTipo || 'fauna_flora')) };
       drawAuthorLayer();
       if (quickPickCb) quickPickCb({ lat: la, lng: ln });
       else opts.onPick?.({ lat: la, lng: ln });
+    } else if (baseMode === 'polygon') {
+      showPopup(la, ln, body => {
+        body.append(el('strong', `📍 ${la.toFixed(5)}°, ${ln.toFixed(5)}°`), el('div', 'Ponto exato localizado. Toque no mapa ou adicione como vértice.', 'gm-pop-sub'));
+        const addBtn = el('button', '+ Adicionar como vértice', 'opy-primary');
+        addBtn.type = 'button';
+        addBtn.style.marginTop = '6px';
+        addBtn.onclick = () => {
+          polygonPts = [...polygonPts, [la, ln]];
+          drawAuthorLayer();
+          opts.onPolygonChange?.(polygonPts.slice());
+          closePopup();
+        };
+        body.append(addBtn);
+      });
     }
   };
 
@@ -964,12 +995,12 @@ function create(container, opts = {}) {
       const ll = parseLatLngInput(raw);
       if (ll) {
         hits.push({
-          label: `🚩 Ir para ${ll.lat.toFixed(4)}°, ${ll.lng.toFixed(4)}°`,
-          sub: activeMode() === 'pick' ? 'Centralizar e fincar bandeirinha neste ponto' : 'Coordenadas GPS (latitude, longitude)',
-          run: () => dropFlagAt(ll.lat, ll.lng, 0.04)
+          label: `📍 Ir para ${ll.lat.toFixed(5)}°, ${ll.lng.toFixed(5)}°`,
+          sub: baseMode === 'polygon' ? 'Centralizar exatamente nesta coordenada (com opção de marcar vértice)' : activeMode() === 'pick' ? 'Centralizar e fincar bandeirinha neste ponto' : 'Coordenadas GPS exatas (latitude, longitude)',
+          run: () => dropFlagAt(ll.lat, ll.lng, 0.02)
         });
       }
-      for (const t of data.terras || []) {
+      if (!ll) for (const t of data.terras || []) {
         if (`${t.nome} ${t.povo}`.toLowerCase().includes(q)) {
           hits.push({
             label: `⚑ ${t.nome}`,
@@ -984,7 +1015,7 @@ function create(container, opts = {}) {
           });
         }
       }
-      for (const st of BR_STATES) {
+      if (!ll) for (const st of BR_STATES) {
         if (`${st.uf} ${st.nome}`.toLowerCase().includes(q)) {
           hits.push({
             label: `${st.uf} · ${st.nome}`,
@@ -996,12 +1027,12 @@ function create(container, opts = {}) {
           });
         }
       }
-      for (const ct of BR_CITIES) {
+      if (!ll) for (const ct of BR_CITIES) {
         if (ct.nome.toLowerCase().includes(q)) {
           hits.push({ label: `📍 ${ct.nome}`, sub: activeMode() === 'pick' ? 'Centralizar e marcar bandeirinha' : 'Cidade', run: () => dropFlagAt(ct.lat, ct.lng, 0.07) });
         }
       }
-      for (const n of BR_NATURE) {
+      if (!ll) for (const n of BR_NATURE) {
         if (`${n.nome} ${n.sub}`.toLowerCase().includes(q)) {
           hits.push({
             label: `${n.emoji} ${n.nome}`,
@@ -1401,7 +1432,7 @@ function create(container, opts = {}) {
     // Relevos/Florestas/Parques (só atualiza quando visível -> 0 trabalho no zoom 1.0x!)
     if (showNature && z >= 1.6 && (!isPlanet() || brazilFrontVisibility() > 0.08)) {
       gNature.replaceChildren();
-      for (const n of BR_NATURE) {
+      if (!ll) for (const n of BR_NATURE) {
         if (z < n.minZ) continue;
         const [x, y, vis] = proj(n.lat, n.lng);
         if (isPlanet() && vis === false) continue;
@@ -1424,7 +1455,7 @@ function create(container, opts = {}) {
     // Cidades (só nos modos sem OSM!)
     if (!osmActive() && z >= 1.6 && (!isPlanet() || brazilFrontVisibility() > 0.08)) {
       gCities.replaceChildren();
-      for (const ct of BR_CITIES) {
+      if (!ll) for (const ct of BR_CITIES) {
         const [x, y, vis] = proj(ct.lat, ct.lng);
         if (isPlanet() && vis === false) continue;
         const grp = svgEl('g', { class: 'gm-pin-scaled gm-city', transform: `translate(${x.toFixed(1)},${y.toFixed(1)})` });
@@ -1787,8 +1818,8 @@ function create(container, opts = {}) {
         const [x, y] = proj(la, ln);
         const grp = svgEl('g', { class: 'gm-pin-scaled', transform: `translate(${x.toFixed(1)},${y.toFixed(1)})` });
         const inner = svgEl('g', { class: 'gm-pin-inner' });
-        inner.append(svgEl('circle', { r: 7.5, fill: polygonColor, stroke: '#fff', 'stroke-width': 2 }));
-        const t = svgEl('text', { x: 0, y: 3, 'text-anchor': 'middle', class: 'gm-vertex-txt' });
+        inner.append(svgEl('circle', { r: 4.2, fill: polygonColor, stroke: '#fff', 'stroke-width': 1.3 }));
+        const t = svgEl('text', { x: 0, y: 2.1, 'text-anchor': 'middle', class: 'gm-vertex-txt', style: 'font-size:6.2px;font-weight:800' });
         t.textContent = String(i + 1);
         inner.append(t);
         grp.append(inner);
