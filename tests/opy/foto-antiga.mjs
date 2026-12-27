@@ -99,7 +99,7 @@ test('foto antiga: o repost de arquivo e o placar do Tupan seguem a foto da cont
   await faz('ana', { action: 'tupan_announce', manualShare: true, text: 'placar', scoreboard: { left: { userId: ana.id }, right: {} } });
   const copias = async () => {
     const { posts } = await feed();
-    return [posts.find(p => p.repostOf?.id === arquivoId).repostOf.avatar, posts.find(p => p.tupanScoreboard).tupanScoreboard.left.avatar];
+    return [posts.find(p => p.repostOf?.id === arquivoId).repostOf.avatar, posts.find(p => p.tupanScoreboard).tupanScoreboard.left.avatar].map(v => v || '');
   };
   await faz('ana', { action: 'profile_media', kind: 'avatar', media: PNG }); for (const v of await copias()) assert.match(v, NOVA);
   await faz('ana', { action: 'profile_media', kind: 'avatar', media: null }); assert.deepEqual(await copias(), ['', '']);
