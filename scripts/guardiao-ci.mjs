@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // UTAC 046-AUTO: guardiões automáticos do repositório. Lista e regras em _logs/UTAC046-AUTO_SEG-1.md.
-//   node guardiao-ci.mjs verificar <testes|criticos|palavras|guarda|assinatura> <base> <head>   → 0 limpo, 1 violação, 2 erro (nunca reverte)
+//   node guardiao-ci.mjs verificar <testes|criticos|palavras|guarda|assinatura|secrets> <base> <head>   → 0 limpo, 1 violação, 2 erro (nunca reverte)
 //   node guardiao-ci.mjs reverter  <guardião> <antes> <depois> <ramo>         → reverte o push inteiro e escreve o relatório
 // Só lê objetos do git; nunca executa código do commit que está a verificar. Sem dependências.
 import { spawnSync } from 'node:child_process';
@@ -95,7 +95,32 @@ export function verificar(guardiao, base, head) {
     if (tocados.size && aprovado) console.log(`guarda: ${[...tocados].join(', ')} alterado pelo operador (${process.env.ATOR})`);
     else for (const f of tocados) v.push(`${f}: só o operador (${OPERADORES.join(', ')}) pode aprovar mudanças ao guardião`);
   } else if (guardiao === 'assinatura') v.push(...verificarAssinatura(base, head));
+  else if (guardiao === 'secrets') v.push(...verificarSegredos(base, head));
   else throw new Error(`guardião desconhecido: ${guardiao}`);
+  return v;
+}
+// ---- secrets (UTAC 061). Só padrões com forma própria, nunca «32 caracteres ou mais»: hashes e UUIDs soltos não reprovam.
+// O repositório e os logs do CI são públicos: a mensagem diz o ficheiro, a linha e o padrão, NUNCA o valor.
+const HASH_OU_UUID = '(?!(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64}|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})")';
+export const SEGREDOS = [
+  ...['sql_db_pass', 'password', 'secret', 'api_key'].map(k => [k, new RegExp(`"${k}"\\s*:\\s*"[^"]{8,}"`)]),
+  ['token', new RegExp(`"token"\\s*:\\s*"${HASH_OU_UUID}[A-Za-z0-9_-]{20,}"`)],
+  ['chave Google', /AIzaSy[A-Za-z0-9_-]{33}/],
+  ['chave sk_live', /sk_live_[A-Za-z0-9]{24,}/],
+  ['chave pk_live', /pk_live_[A-Za-z0-9]{24,}/]
+];
+export const FORA_SEGREDOS = ['node_modules/*', '*/node_modules/*', ...['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'composer.lock'].flatMap(f => [f, `*/${f}`])];
+function verificarSegredos(base, head) {
+  // Três pontos: só o que o ramo acrescentou. Sem .gitattributes: um «-diff» no próprio PR escondia o ficheiro.
+  const linhas = ok(`--attr-source=${VAZIA}`, '-c', 'core.quotepath=off', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/',
+    `${base}...${head}`, '--', '.', ...FORA_SEGREDOS.map(f => `:(exclude)${f}`)).split('\n');
+  const v = []; let f = '', n = 0, tira = 0, poe = 0; // contam-se as linhas do bloco: uma linha «++ b/x» não passa por cabeçalho
+  for (const l of linhas) {
+    if (tira > 0 && l[0] === '-') tira--;
+    else if (poe > 0 && l[0] === '+') { for (const [nome, re] of SEGREDOS) if (re.test(l.slice(1))) v.push(`${JSON.stringify(f)}, linha ${n}: ${nome}`); n++; poe--; }
+    else if (l.startsWith('+++ ')) f = l.slice(4).trim().replace(/^"?b\//, '').replace(/"$/, '');
+    else { const m = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l); if (m) { tira = +(m[1] ?? 1); n = +m[2]; poe = +(m[3] ?? 1); } }
+  }
   return v;
 }
 // ---- assinatura (Frente K). Cada commit novo que toque num caminho privilegiado tem de estar assinado pela chave fixada, ou ser
@@ -191,7 +216,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (!v.length) console.log(`guardião ${guardiao}: limpo (${base.slice(0, 8)}..${b.slice(0, 8)})`);
       process.exitCode = v.length ? 1 : 0;
     } else if (modo === 'reverter') {
-      if (guardiao === 'assinatura') throw new Error('a assinatura nunca reverte: reprova e avisa');
+      if (guardiao === 'assinatura' || guardiao === 'secrets') throw new Error(`${guardiao} nunca reverte: reprova e avisa`);
       if (!v.length) throw new Error('sem violação: não reverto');
       const r = reverter(a, b, ramo);
       writeFileSync(process.env.RELATORIO || 'guardiao.md', [`O guardião **${guardiao}** encontrou uma violação no push \`${b}\` ao ramo \`${ramo}\`.`, '', ...v.map(l => `- ${l}`), '',
