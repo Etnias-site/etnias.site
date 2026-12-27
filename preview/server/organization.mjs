@@ -12,7 +12,8 @@ export const ORG_ACCESS_LEVELS = [
   { id: 'org_admin', label: 'Administrador organizacional', description: 'Gerencia integrantes, departamentos e cargos.' },
   { id: 'dept_manager', label: 'Gestor de departamento', description: 'Administra seu departamento e sua equipe.' },
   { id: 'team_lead', label: 'Responsável de equipe', description: 'Acompanha integrantes e atividades autorizadas.' },
-  { id: 'member', label: 'Integrante', description: 'Acessa os recursos institucionais liberados para sua função.' }
+  { id: 'member', label: 'Integrante', description: 'Acessa os recursos institucionais liberados para sua função.' },
+  { id: 'parceiro_fotografos', label: 'Parceiro (Fotógrafos Indígenas)', description: 'Acesso restrito exclusivamente ao painel de Fotógrafos Indígenas (aprovar fotógrafos, fotografias e organizar a galeria), sem acesso ao Chat dos Administradores nem às demais áreas.' }
 ];
 
 const DEFAULT_CATEGORIES = [
@@ -560,7 +561,7 @@ export function orgAction(state, actor, body, env = process.env) {
         if (a.role === 'admin' && !a.deactivatedAt) adminKeys.add(`id:${a.id}`);
       }
       for (const t of adminTeamEntries(state)) {
-        if (t.accountId && isTeamEntryActive(t) && t.status !== 'convite') adminKeys.add(`id:${t.accountId}`);
+        if (t.accountId && isTeamEntryActive(t) && t.status !== 'convite' && t.level !== 'parceiro') adminKeys.add(`id:${t.accountId}`);
       }
       for (const m of org.members) {
         if (m.status === 'active' && m.accountId && ['general_admin', 'org_admin'].includes(m.orgAccessLevel)) {

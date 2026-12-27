@@ -831,6 +831,17 @@ body.is-community-open .communities-top-bar{display:none!important}
 .gm-muni-poly{transition:fill-opacity .15s ease}.gm-muni-poly:hover{fill:#0ea5e9;fill-opacity:.22!important}
 .gm-muni-lbl{font-size:8px;font-weight:700;fill:#0c4a6e;paint-order:stroke;stroke:rgba(255,255,255,.92);stroke-width:2.6px;stroke-linejoin:round;pointer-events:none}
 .gm-muni-lbl.is-marajo{font-size:8.6px;font-weight:800;fill:#075985}
+
+/* ===== FOTÓGRAFOS INDÍGENAS — TELA TOTAL (PC E CELULAR) ===== */
+body[data-preview-route=fotografos] .leftcol,
+body[data-preview-route=fotografos] .rightcol{display:none!important}
+body[data-preview-route=fotografos] main.content-container.container{max-width:none!important;width:100%!important;padding:0!important;margin:0!important}
+body[data-preview-route=fotografos] .opy-home-layout{display:block!important;max-width:none!important;width:100%!important;margin:0!important;padding:0!important}
+body[data-preview-route=fotografos] .middlecol{width:100%!important;max-width:none!important;margin:0!important;padding:0!important}
+body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:calc(100vh - 60px);border-radius:0!important;margin:0!important;padding:20px 24px 96px!important;box-shadow:none!important;box-sizing:border-box}
+@media (max-width:760px){
+  body[data-preview-route=fotografos] .fg-root{padding:12px 12px 96px!important}
+}
 .bio-form{display:flex;flex-direction:column;gap:12px}
 .bio-form h4{margin:0;font-size:15.5px;font-weight:800}
 .bio-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
