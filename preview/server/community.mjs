@@ -398,6 +398,18 @@ function mentionKeys(ids, ctx) {
   for (const id of ids || []) { const u = ctx.accountsById.get(id)?.username; if (u) out[u] = `id:${id}`; }
   return out;
 }
+// Cópias da foto gravadas dentro da publicação (repost do arquivo, placar do Tupan): quando há conta, vale a foto atual dela.
+function repostAvatar(r, state, ctx) {
+  if (!r.avatar) return r.avatar;
+  const key = String(r.authorKey || '');
+  const conta = ctx.accountsById.get(key.startsWith('id:') ? key.slice(3) : state.posts.find(x => x.id === r.id)?.authorId);
+  // Conta desativada ou em exclusão: não se mostra foto nenhuma.
+  return !conta ? r.avatar : ctx.hiddenKeys.has(`id:${conta.id}`) ? '' : personAvatar(conta);
+}
+function projectScoreboard(sb, ctx) {
+  const lado = l => { const conta = l?.userId && ctx.accountsById.get(l.userId); return conta ? { ...l, avatar: ctx.hiddenKeys.has(`id:${conta.id}`) ? '' : personAvatar(conta) } : l; };
+  return sb ? { ...sb, left: lado(sb.left), right: lado(sb.right) } : null;
+}
 function projectPost(p, me, state, ctx) {
   const aKey = authorKeyOf(p);
   const author = ctx.accountsById.get(p.authorId);
@@ -413,13 +425,13 @@ function projectPost(p, me, state, ctx) {
     ...(page ? { page: { id: page.id, name: page.name, avatar: pageAvatar(page) }, ...(p.visitorPost ? { pageVisitorPost: true } : {}) } : {}),
     id: p.id, text: p.text, mentions: mentionKeys(p.mentions, ctx), author: p.author, authorKey: aKey, following: ctx.followed.has(aKey), friendStatus: friendStatusOf(state, ctx.myKey, aKey),
     origin: p.origin || 'preview', createdAt: p.createdAt, alt: p.alt || '', image: p.image || '', images: p.photos?.length > 1 ? p.photos.map(m => `/api/media?id=${m.id}`) : Array.isArray(p.images) && p.images.length > 1 ? p.images : [],
-    avatar: archiveAvatar(p) || personAvatar(author), verified: !!author?.verified, authorPlan: planBadge(author), attachmentMissing: !!p.attachmentMissing,
+    avatar: author ? personAvatar(author) : archiveAvatar(p), verified: !!author?.verified, authorPlan: planBadge(author), attachmentMissing: !!p.attachmentMissing,
     media: mapMedia(p.media), ...(Array.isArray(p.subtitles) && p.subtitles.length ? { subtitles: p.subtitles } : {}), file: mapMedia(p.file), audio: mapMedia(p.audio), link: p.link || null, location: p.location || '', live: liveProj,
     communityId: p.communityId || '', communityName: p.communityId ? (ctx.communityNames.get(p.communityId) || p.communityName || '') : '',
     communityVisibility: p.communityVisibility || 'public', communityApproval: p.communityApproval || '', communityHidden: !!p.communityHidden,
     audience: p.audience, feeling: p.feeling || '', bgColor: p.bgColor || '', own: p.authorId === me.id,
     shares: p.shares || 0,
-    repostOf: p.repostOf ? { ...p.repostOf, media: mapMedia(p.repostOf.media), file: mapMedia(p.repostOf.file), audio: mapMedia(p.repostOf.audio), images: p.repostOf.photos?.length > 1 ? p.repostOf.photos.map(m => `/api/media?id=${m.id}`) : p.repostOf.images || [], photos: undefined } : null,
+    repostOf: p.repostOf ? { ...p.repostOf, avatar: repostAvatar(p.repostOf, state, ctx), media: mapMedia(p.repostOf.media), file: mapMedia(p.repostOf.file), audio: mapMedia(p.repostOf.audio), images: p.repostOf.photos?.length > 1 ? p.repostOf.photos.map(m => `/api/media?id=${m.id}`) : p.repostOf.images || [], photos: undefined } : null,
     reactions: Object.fromEntries(ctx.reactionIds.map(r => [r, Object.values(p.reactions || {}).filter(v => v === r).length])), reaction: p.reactions?.[me.id] || '',
     reactedBy: reactorNames(p, me, ctx),
     // P1-3 (UTAC UX-FIX): durante os 30 dias de carência a conta continua na base (a exclusão tem de ser reversível),
@@ -427,7 +439,7 @@ function projectPost(p, me, state, ctx) {
     comments: (p.comments || []).filter(c => !comentariosOcultos.has(c.id)).map(c => ({ id: c.id, author: c.author, authorKey: c.authorKey, avatar: avatarOfKey(ctx, c.authorKey), verified: !!(c.authorKey?.startsWith('id:') && ctx.accountsById.get(c.authorKey.slice(3))?.verified), plan: c.authorKey?.startsWith('id:') ? planBadge(ctx.accountsById.get(c.authorKey.slice(3))) : null, text: c.text, media: (Array.isArray(c.media) ? c.media : (c.media ? [c.media] : [])).map(m => ({ id: m.id, kind: 'image', type: m.type || '', name: m.name || '', url: `/api/media?id=${m.id}` })), sticker: c.sticker ? { id: c.sticker.id, name: c.sticker.name, url: (c.sticker.id ? stickerById(state, c.sticker.id)?.assetUrl : '') || c.sticker.assetUrl || `/api/media?id=${c.sticker.mediaId}` } : null, mentions: mentionKeys(c.mentions, ctx), createdAt: c.createdAt, editedAt: c.editedAt || 0,
       parentId: (c.parentId && !comentariosOcultos.has(c.parentId)) ? c.parentId : '', likes: (c.likes || []).length, liked: (c.likes || []).includes(ctx.myKey), authorLiked: !!p.authorId && (c.likes || []).includes(`id:${p.authorId}`), own: c.authorKey === ctx.myKey })),
     editedAt: p.editedAt || 0, saved: (p.saves || []).includes(me.id), commentsClosed: (!!p.authorId && !canComment(state, me.id, p.authorId)) || (!!page && page.allowComments === false && !pageRole(page, ctx.accountsById.get(me.id))),
-    tupanScoreboard: p.tupanScoreboard || null,
+    tupanScoreboard: projectScoreboard(p.tupanScoreboard, ctx),
     turiawaraMatch: p.turiawaraMatch || null,
     guardiaoCard: p.guardiaoCard || null,
     boosted: (() => { const ab = (state.boosts || []).find(b => b.postId === p.id && b.status === 'ativo'); return ab ? { boostId: ab.id, kind: ab.kind, label: 'Postagem impulsionada' } : null; })(),
@@ -2041,6 +2053,8 @@ export default async function handler(req, res) {
           const field = body.kind === 'avatar' ? 'avatarId' : 'coverId';
           if (currentAccount[field]) removedIds.push(currentAccount[field]);
           if (upload) currentAccount[field] = upload.id; else delete currentAccount[field];
+          // A imagem trazida do Etnias antigo tem prioridade nas leituras: trocar ou apagar também a retira.
+          delete currentAccount[body.kind === 'avatar' ? 'avatarUrl' : 'coverUrl'];
           activeMe = member(currentAccount);
           break;
         }
