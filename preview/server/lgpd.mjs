@@ -367,6 +367,15 @@ export function purgeAccount(state, accountId) {
     for (const m of gg.gestores) semAutor(m, ['cadastradoPorId', 'cadastradoPorNome'], ['responsavelAutorizacaoId', 'responsavelAutorizacaoNome']);
     state.guardiaoNotices = (state.guardiaoNotices || []).filter(n => n.userId !== accountId);
     state.guardiaoGlobalNotices = (state.guardiaoGlobalNotices || []).filter(n => n.excludeUserId !== accountId && n.authorId !== accountId);
+    if (state.biomas && typeof state.biomas === 'object') {
+      state.biomas.especies = (state.biomas.especies || []).filter(e => e.autor_key !== me);
+      for (const e of state.biomas.especies) {
+        if (Array.isArray(e.historicoObservacoes)) {
+          e.historicoObservacoes = e.historicoObservacoes.filter(o => o.autor_key !== me);
+        }
+      }
+      state.biomas.auditoria = (state.biomas.auditoria || []).filter(a => a.actor !== me);
+    }
     for (const a of gg.audit || []) {
       semAutor(a, ['actorId', 'actorName']);
       if (a.by === accountId || a.by === me) { a.by = ''; a.byName = 'Conta excluída'; }

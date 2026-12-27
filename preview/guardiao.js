@@ -152,12 +152,13 @@ async function readImageFiles(fileList, maxCount = 5) {
 }
 
 // Câmera ao vivo para tirar foto na hora (PC e celular) com fallback nativo seguro (capture sem multiple).
-async function openGuardiaoCamera(onPhoto) {
+async function openGuardiaoCamera(onPhoto, initialFacing = 'environment') {
+  const startMode = initialFacing === 'user' ? 'user' : 'environment';
   const fallbackNative = () => {
     const inp = document.createElement('input');
     inp.type = 'file';
     inp.accept = 'image/*';
-    inp.setAttribute('capture', 'environment');
+    inp.setAttribute('capture', startMode);
     inp.style.display = 'none';
     document.body.append(inp);
     inp.onchange = async () => {
@@ -176,7 +177,7 @@ async function openGuardiaoCamera(onPhoto) {
     return;
   }
 
-  let facing = 'environment';
+  let facing = startMode;
   let stream = null;
   const startStream = async mode => {
     try { stream?.getTracks().forEach(t => t.stop()); } catch {}
@@ -266,6 +267,8 @@ async function openGuardiaoCamera(onPhoto) {
   document.body.append(dlg);
   dlg.showModal();
 }
+
+window.OpyGuardiaoMedia = { openCamera: openGuardiaoCamera, readImageFiles };
 
 let goPedido = 0; // UTAC 044: uma navegação mais recente anula a que ainda espera pela pintura do toque
 function go(nextTab) {
@@ -2869,7 +2872,8 @@ function render() {
     mkAction('mapa', 'green', 'mapWhite', 'VER O MAPA DO TERRITÓRIO', 'Ver terras, denúncias e caminhos', 'artMap'),
     mkAction('denunciar', 'red', 'sirenWhite', 'DENUNCIAR PERIGO (Urgente)', 'Fogo, invasão, desmatamento · Gravar áudio ou foto', 'artAlert'),
     mkAction('coleta', 'ochre', 'pinWhite', `COLETAR NO CAMPO${queue.length ? ` (${queue.length})` : ' (Funciona Sem Internet)'}`, 'Marcar nascente, aldeia, trilha, árvore', 'artField'),
-    mkAction('vegetacao', 'teal', 'leafWhite', `VEGETAÇÃO & ÁRVORES${s.vegetacaoTotal ? ` (${s.vegetacaoTotal})` : ''}`, 'Espécies, medicinais, frutíferas e saberes', 'artTree')
+    mkAction('vegetacao', 'teal', 'leafWhite', `VEGETAÇÃO & ÁRVORES${s.vegetacaoTotal ? ` (${s.vegetacaoTotal})` : ''}`, 'Espécies, medicinais, frutíferas e saberes', 'artTree'),
+    mkAction('biomas', 'green', 'mapWhite', 'BIOMAS · BIODIVERSIDADE & INDICADORES', 'Fauna, flora, diagnóstico e indicadores ambientais', 'artTree')
   );
 
   // UTAC 038 (G-08/R7): aviso de emergência visível na tela do Guardião (com atalho tel:193).
@@ -2907,6 +2911,7 @@ function render() {
   if (tab === 'denunciar') renderDenunciarTab(stage);
   else if (tab === 'coleta') renderColetaTab(stage);
   else if (tab === 'vegetacao') renderVegetacaoTab(stage);
+  else if (tab === 'biomas' && window.OpyBiomas) window.OpyBiomas.render(stage, { data, toast, go });
   else { tab = 'mapa'; renderMapaTab(stage); }
 
   shell.append(stage);
@@ -2922,6 +2927,7 @@ window.addEventListener('online', async () => {
 let pendingDeepFocus = null;
 function applyHashTarget() {
   const raw = location.hash.replace('#', '');
+  if (raw === 'biomas') { tab = 'biomas'; return; }
   if (raw.startsWith('denuncia=')) {
     tab = 'mapa';
     pendingDeepFocus = { kind: 'denuncia', id: decodeURIComponent(raw.slice(9)) };
