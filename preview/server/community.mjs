@@ -26,7 +26,7 @@ import { answerEtnia } from './etnia.mjs';
 import { createIaraTicket, cancelIaraTicket, iaraTickets } from './iara.mjs';
 import { createSession, renewSession, SESSION_DAYS, verifySession, sessionCookie, sessionAccount, addSession, hashPassword, checkPassword, hashPasswordAsync, checkPasswordAsync, needsRehash } from './session.mjs';
 import { tooMany, note, clear, clientIp } from './throttle.mjs';
-import { providerConfigured, eligibleForRecovery, contactOf, issueCode, checkCode, deliverCode, recoveryChannelsStatus, issueRecoveryCode, verifyAndConsumeRecoveryCode, deliverRecoveryCode, notifyPasswordChanged } from './recovery.mjs';
+import { providerConfigured, eligibleForRecovery, contactOf, issueCode, checkCode, deliverCode, recoveryChannelsStatus, recoveryTarget, issueRecoveryCode, verifyAndConsumeRecoveryCode, deliverRecoveryCode, notifyPasswordChanged } from './recovery.mjs';
 import { whatsappAdminActions, handleWhatsAppAdminAction, sendWahaText, wahaConfigured } from './whatsapp.mjs';
 import { normalizePhone, validCountry, legacyPhoneToE164, COUNTRIES } from './phone.mjs';
 import { publicBrandingView, publicBrandingMediaIds } from './auth-branding.mjs';
@@ -1289,28 +1289,37 @@ export default async function handler(req, res) {
       const ip = clientIp(req), WIN = 3600e3;
       if (tooMany('rcip:' + ip, 20, WIN) || tooMany('rcid:' + identity, 8, WIN)) fail(429, 'Muitos pedidos. Tente de novo daqui a pouco.');
       note('rcip:' + ip, WIN); note('rcid:' + identity, WIN);
-      const accountsNow = (await readState()).data.accounts || [];
-      const found = findByIdentity(accountsNow, identity);
+      const lookup = async () => findByIdentity((await readState()).data.accounts || [], identity);
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      // Os dois pedidos gravam sempre, para a versão do estado mudar em todos (tests/opy/recuperacao-nova.mjs).
       if (body.action === 'recover_request') {
-        if (providerConfigured() && found && eligibleForRecovery(found)) {
+        // Responde primeiro; a gravação e o envio seguem depois.
+        res.end(JSON.stringify({ ok: true, available: providerConfigured() }));
+        try {
+          const found = await lookup();
           let code = '';
-          await transact(state => { const a = accountsOf(state).find(x => x.id === found.id); if (a && Date.now() - (a.codes?.recover?.sentAt || 0) >= 60e3) code = issueCode(a, 'recover', secret); });
+          await transact(state => {
+            state.recoveryPulse = Date.now();
+            if (!providerConfigured() || !found || !eligibleForRecovery(found)) return;
+            const a = accountsOf(state).find(x => x.id === found.id);
+            if (a && Date.now() - (a.codes?.recover?.sentAt || 0) >= 60e3) code = issueCode(a, 'recover', secret);
+          });
           if (code) deliverCode({ ...contactOf(found), code, purpose: 'recover' }).catch(() => {});
-        }
-        return res.end(JSON.stringify({ ok: true, available: providerConfigured() }));
+        } catch (error) { console.error(`ERRO ${error.status || 503} recuperação pela API antiga: ${error.message}`); }
+        return;
       }
+      const found = await lookup();
       const newPassword = passwordOf(body.newPassword);
       const hashed = await hashPasswordAsync(newPassword);
       let outcome = 'none';
-      if (found && eligibleForRecovery(found)) {
-        await transact(state => {
-          const a = accountsOf(state).find(x => x.id === found.id); if (!a) return;
-          outcome = checkCode(a, 'recover', body.code, secret);
-          if (outcome !== 'ok') return;
-          a.password = hashed; delete a.legacyPassword; delete a.mustChangePassword; delete a.tempPasswordExpiresAt; a.sessions = []; a.contactVerified = true; a.passwordChangedAt = Date.now();
-        });
-      }
+      await transact(state => {
+        state.recoveryPulse = Date.now();
+        if (!found || !eligibleForRecovery(found)) return;
+        const a = accountsOf(state).find(x => x.id === found.id); if (!a) return;
+        outcome = checkCode(a, 'recover', body.code, secret);
+        if (outcome !== 'ok') return;
+        a.password = hashed; delete a.legacyPassword; delete a.mustChangePassword; delete a.tempPasswordExpiresAt; a.sessions = []; a.contactVerified = true; a.passwordChangedAt = Date.now();
+      });
       if (outcome !== 'ok') fail(400, 'Código inválido ou vencido. Peça um código novo.');
       return res.end(JSON.stringify({ ok: true }));
     }
@@ -1323,19 +1332,33 @@ export default async function handler(req, res) {
       const country = validCountry(body.country || 'BR');
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       if (body.action === 'recovery_request') {
+        const target = recoveryTarget({ channel, target: body.target, country });
+        if (tooMany('rec2id:' + target, 8, 3600e3)) fail(429, 'Muitos pedidos para este contato. Tente de novo mais tarde.');
+        note('rec2id:' + target, 3600e3);
+        // Responde primeiro; a gravação e o envio seguem depois. Uma falha fica no log como «ERRO 5xx», que o monitor do
+        // servidor conta (deploy/opy/monitor/opy-monitor.sh).
+        const now = Date.now();
+        res.end(JSON.stringify({ ok: true, message: 'Se houver uma conta correspondente a este contato, enviamos um código temporário de 6 dígitos. Se você já pediu há menos de 1 minuto, vale o código anterior.' }));
         let deliver = null;
+        // Grava em todos os pedidos, para a versão do estado mudar sempre (tests/opy/recuperacao-nova.mjs).
         await transact(state => {
-          const r = issueRecoveryCode(state, { channel, target: body.target, country });
-          deliver = r.deliver;
-        });
-        if (deliver) await deliverRecoveryCode(deliver);
-        return res.end(JSON.stringify({ ok: true, message: 'Se houver uma conta correspondente a este contato, enviamos um código temporário de 6 dígitos.' }));
+          state.recoveryPulse = now;
+          try { deliver = issueRecoveryCode(state, { channel, target, country, now }).deliver; }
+          catch (error) { if (error.status !== 429) throw error; }
+        })
+          .then(() => deliver && deliverRecoveryCode(deliver))
+          .catch(error => console.error(`ERRO ${error.status || 503} recuperação por ${channel}: ${error.message}`));
+        return;
       }
       const nextPassword = passwordOf(body.newPassword);
       const nextHash = await hashPasswordAsync(nextPassword);
-      let updatedAccount = null;
+      let updatedAccount = null, refused = null;
       await transact(state => {
-        const acc = verifyAndConsumeRecoveryCode(state, { channel, target: body.target, country, code: body.code });
+        let acc; refused = null;
+        state.recoveryPulse = Date.now(); // grava sempre, como no pedido
+        // A recusa sai depois de gravar, para a contagem de tentativas ficar guardada.
+        try { acc = verifyAndConsumeRecoveryCode(state, { channel, target: body.target, country, code: body.code }); }
+        catch (error) { refused = error; return; }
         acc.password = nextHash;
         delete acc.legacyPassword;
         delete acc.mustChangePassword;
@@ -1348,6 +1371,7 @@ export default async function handler(req, res) {
         recordSecurityEvent(acc, 'senha_recuperada', `Redefinição concluída via ${channel === 'email' ? 'e-mail' : 'WhatsApp'}`);
         updatedAccount = acc;
       });
+      if (refused) throw refused;
       if (updatedAccount) notifyPasswordChanged(updatedAccount, channel).catch(() => {});
       return res.end(JSON.stringify({ ok: true, message: 'Senha redefinida com sucesso. Agora entre com sua nova senha.' }));
     }
@@ -2536,6 +2560,7 @@ export default async function handler(req, res) {
         }
       }
     });
+    if (accountResult?.refused) fail(400, accountResult.refused);
     upload = null;
     fileUpload = null;
     audioUpload = null;
