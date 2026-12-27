@@ -1893,6 +1893,13 @@ function create(container, opts = {}) {
             d.imagens.slice(0, 3).forEach(u => { const im = el('img'); im.src = u; im.alt = 'Registro'; imgs.append(im); });
             body.append(imgs);
           }
+          const acts = el('div', undefined, 'gm-pop-actions');
+          const dSub = `${d.data_ocorrencia ? d.data_ocorrencia.split('-').reverse().join('/') : ''}${d.comunidade ? ` · ${d.comunidade}` : ''}`;
+          acts.append(
+            makeShareLinkBtn({ denuncia: d.id, lat: d.latitude, lng: d.longitude }, `${d.tipoLabel || d.tipo}${d.comunidade ? ` · ${d.comunidade}` : ''}`),
+            makeSnapshotBtn(`${emoji} ${d.tipoLabel || d.tipo}`, dSub, `${Number(d.latitude).toFixed(2)}°, ${Number(d.longitude).toFixed(2)}°`)
+          );
+          body.append(acts);
         });
       });
       gDenuncias.append(grp);
@@ -2052,10 +2059,16 @@ function create(container, opts = {}) {
                 el('strong', `${isMarajo ? '🏝️ ' : '🏛️ '}${m.nome} · ${m.uf}`),
                 el('div', `${isMarajo ? 'Arquipélago do Marajó · ' : ''}Município IBGE ${m.id}`, 'gm-pop-sub')
               );
+              const row = el('div', undefined, 'gm-pop-actions');
               const zb = el('button', '🔍 Aproximar município', 'preview-secondary cx-mini-btn');
               zb.type = 'button';
               zb.onclick = () => fitCoords(m.rings[0], 1.8);
-              body.append(zb);
+              row.append(
+                zb,
+                makeShareLinkBtn({ uf: m.uf, municipio: m.id, regiao: `${m.nome} · ${m.uf}` }, `${m.nome} (${m.uf})`),
+                makeSnapshotBtn(`${isMarajo ? '🏝️ ' : '🏛️ '}${m.nome} · ${m.uf}`, `${isMarajo ? 'Arquipélago do Marajó · ' : ''}IBGE ${m.id}`, `${m.center[0].toFixed(2)}°, ${m.center[1].toFixed(2)}°`)
+              );
+              body.append(row);
             });
           });
         }
@@ -2250,6 +2263,117 @@ function create(container, opts = {}) {
     };
   }
 
+  function makeShareLinkBtn(params, title) {
+    const b = el('button', '🔗 Copiar link', 'preview-secondary cx-mini-btn');
+    b.type = 'button';
+    b.onclick = async e => {
+      e.stopPropagation();
+      const q = new URLSearchParams();
+      for (const [k, v] of Object.entries(params || {})) {
+        if (v !== undefined && v !== null && String(v).trim() !== '') q.set(k, String(v));
+      }
+      const url = `${location.origin}/guardiao/?${q.toString()}#mapa`;
+      try { history.replaceState(null, '', `/guardiao/?${q.toString()}#mapa`); } catch {}
+      let ok = false;
+      try {
+        if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(url); ok = true; }
+      } catch {}
+      if (!ok) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.append(ta); ta.select(); ok = document.execCommand('copy'); ta.remove();
+        } catch {}
+      }
+      b.textContent = ok ? '✓ Link copiado!' : '🔗 Link na barra!';
+      if (title && navigator.share && window.matchMedia?.('(pointer:coarse)')?.matches) {
+        try { await navigator.share({ title: `Guardião da Floresta · ${title}`, url }); } catch {}
+      }
+      setTimeout(() => { b.textContent = '🔗 Copiar link'; }, 2400);
+    };
+    return b;
+  }
+
+  function makeSnapshotBtn(title, subtitle = '', coordsTxt = '') {
+    const b = el('button', '📸 Foto da região', 'preview-secondary cx-mini-btn');
+    b.type = 'button';
+    b.onclick = async e => {
+      e.stopPropagation();
+      b.disabled = true;
+      b.textContent = '📸 Gerando foto…';
+      try {
+        const W = 1200, H = 720;
+        const cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        const ctx = cv.getContext('2d');
+        // Fundo escuro elegante do mapa
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, '#07131e');
+        grad.addColorStop(1, '#0d2233');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+        // Copia o globo/satélite se não estiver tainted por CORS
+        try {
+          if (planetCanvas && planetCanvas.width > 0) {
+            ctx.drawImage(planetCanvas, 0, 0, W, H);
+          }
+        } catch {}
+        // Desenha o SVG vetorial (limites, municípios, Terras Indígenas e pinos)
+        try {
+          const clone = svg.cloneNode(true);
+          clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+          clone.setAttribute('width', String(W));
+          clone.setAttribute('height', String(H));
+          const xml = new XMLSerializer().serializeToString(clone);
+          const svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+          const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = svgUrl; });
+          ctx.drawImage(img, 0, 0, W, H);
+        } catch {}
+        // Faixa inferior com identificação da região / denúncia e selo Etnias.site
+        ctx.fillStyle = 'rgba(12, 20, 28, 0.9)';
+        ctx.fillRect(0, H - 104, W, 104);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(0, H - 104, W, 4);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
+        ctx.fillText(String(title || 'Guardião da Floresta').slice(0, 64), 28, H - 56);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '600 18px system-ui, -apple-system, sans-serif';
+        const metaLine = [subtitle, coordsTxt, new Date().toLocaleDateString('pt-BR')].filter(Boolean).join(' · ');
+        ctx.fillText(metaLine.slice(0, 96), 28, H - 22);
+        ctx.fillStyle = '#86efac';
+        ctx.textAlign = 'right';
+        ctx.font = 'bold 18px system-ui, -apple-system, sans-serif';
+        ctx.fillText('🌿 Guardião da Floresta · etnias.site', W - 28, H - 22);
+
+        const slug = String(title || 'regiao').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 36) || 'regiao';
+        const fname = `guardiao-${slug}.png`;
+        const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+        if (blob) {
+          const file = new File([blob], fname, { type: 'image/png' });
+          if (navigator.canShare?.({ files: [file] }) && window.matchMedia?.('(pointer:coarse)')?.matches) {
+            try { await navigator.share({ title: `Guardião · ${title}`, files: [file] }); } catch {}
+          } else {
+            const u = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = u; a.download = fname;
+            document.body.append(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(u), 2000);
+          }
+          b.textContent = '✓ Foto salva!';
+        } else {
+          b.textContent = '📸 Foto da região';
+        }
+      } catch {
+        b.textContent = '📸 Foto da região';
+      } finally {
+        b.disabled = false;
+        setTimeout(() => { b.textContent = '📸 Foto da região'; }, 2400);
+      }
+    };
+    return b;
+  }
+
   function showPopup(lat, lng, buildFn) {
     popup.replaceChildren();
     const close = el('button', '✕', 'opy-gm-pop-close');
@@ -2277,7 +2401,11 @@ function create(container, opts = {}) {
       const zb = el('button', '🔍 Aproximar território', 'preview-secondary cx-mini-btn');
       zb.type = 'button';
       zb.onclick = () => fitCoords(t.coordenadas, 1.7);
-      row.append(zb);
+      row.append(
+        zb,
+        makeShareLinkBtn({ terra: t.id }, t.nome),
+        makeSnapshotBtn(`⚑ ${t.nome}`, `Povo ${t.povo} · ${meta.label}`, `${c[0].toFixed(2)}°, ${c[1].toFixed(2)}°`)
+      );
       body.append(row);
     });
   }
@@ -2285,10 +2413,16 @@ function create(container, opts = {}) {
   function openNaturePopup(n) {
     showPopup(n.lat, n.lng, body => {
       body.append(el('strong', `${n.emoji} ${n.nome}`), el('p', n.sub, 'gm-pop-desc'));
+      const row = el('div', undefined, 'gm-pop-actions');
       const zb = el('button', '🔍 Aproximar região', 'preview-secondary cx-mini-btn');
       zb.type = 'button';
       zb.onclick = () => flyTo(n.lat, n.lng, 0.08);
-      body.append(zb);
+      row.append(
+        zb,
+        makeShareLinkBtn({ lat: n.lat, lng: n.lng, regiao: n.nome }, n.nome),
+        makeSnapshotBtn(`${n.emoji} ${n.nome}`, n.sub, `${n.lat.toFixed(2)}°, ${n.lng.toFixed(2)}°`)
+      );
+      body.append(row);
     });
   }
 
@@ -2722,6 +2856,84 @@ function create(container, opts = {}) {
         );
         if (tr.descricao) body.append(el('p', tr.descricao, 'gm-pop-desc'));
       });
+    },
+    focusDeepLink(dl) {
+      if (!dl || typeof dl !== 'object') return false;
+      if (dl.denuncia) {
+        const d = (data.denuncias || []).find(x => x.id === dl.denuncia);
+        if (d && d.latitude != null && d.longitude != null) {
+          flyTo(Number(d.latitude), Number(d.longitude), 0.07);
+          opts.onSelectDenuncia?.(d);
+          const emoji = d.tipoEmoji || TIPO_EMOJI[d.tipo] || '⚠';
+          showPopup(d.latitude, d.longitude, body => {
+            appendPopupAuthor(body, d);
+            body.append(
+              el('strong', `${emoji} ${d.tipoLabel || d.tipo}`),
+              el('div', `${d.data_ocorrencia ? d.data_ocorrencia.split('-').reverse().join('/') : ''}${d.comunidade ? ` · ${d.comunidade}` : ''}`, 'gm-pop-sub'),
+              el('p', (d.descricao || '').slice(0, 220), 'gm-pop-desc')
+            );
+            const acts = el('div', undefined, 'gm-pop-actions');
+            acts.append(
+              makeShareLinkBtn({ denuncia: d.id, lat: d.latitude, lng: d.longitude }, d.tipoLabel || d.tipo),
+              makeSnapshotBtn(`${emoji} ${d.tipoLabel || d.tipo}`, d.comunidade || '', `${Number(d.latitude).toFixed(2)}°, ${Number(d.longitude).toFixed(2)}°`)
+            );
+            body.append(acts);
+          });
+          return true;
+        }
+      }
+      if (dl.terra) {
+        const t = (data.terras || []).find(x => x.id === dl.terra);
+        if (t?.coordenadas?.length) {
+          fitCoords(t.coordenadas, 1.8);
+          openTerraPopup(t);
+          return true;
+        }
+      }
+      if (dl.uf && dl.municipio) {
+        const uf = String(dl.uf).toUpperCase();
+        showMunicipios = true;
+        muniBtn.setAttribute('aria-pressed', 'true');
+        pinnedMuniUf = uf;
+        fetchMunicipiosUf(uf).then(list => {
+          const m = (list || []).find(x => x.id === String(dl.municipio));
+          drawMunicipios(true);
+          if (m?.rings?.length) {
+            fitCoords(m.rings[0], 1.8);
+            const isMarajo = !!m.marajo;
+            showPopup(m.center[0], m.center[1], body => {
+              body.append(
+                el('strong', `${isMarajo ? '🏝️ ' : '🏛️ '}${m.nome} · ${m.uf}`),
+                el('div', `${isMarajo ? 'Arquipélago do Marajó · ' : ''}Município IBGE ${m.id}`, 'gm-pop-sub')
+              );
+              const row = el('div', undefined, 'gm-pop-actions');
+              row.append(
+                makeShareLinkBtn({ uf: m.uf, municipio: m.id, regiao: `${m.nome} · ${m.uf}` }, `${m.nome} (${m.uf})`),
+                makeSnapshotBtn(`${isMarajo ? '🏝️ ' : '🏛️ '}${m.nome} · ${m.uf}`, `${isMarajo ? 'Arquipélago do Marajó · ' : ''}IBGE ${m.id}`, `${m.center[0].toFixed(2)}°, ${m.center[1].toFixed(2)}°`)
+              );
+              body.append(row);
+            });
+          }
+        });
+        return true;
+      }
+      if (dl.lat != null && dl.lng != null) {
+        const la = Number(dl.lat), ln = Number(dl.lng);
+        if (Number.isFinite(la) && Number.isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180) {
+          flyTo(la, ln, 0.09);
+          showPopup(la, ln, body => {
+            body.append(
+              el('strong', `📍 ${dl.regiao || 'Região compartilhada'}`),
+              el('div', `${la.toFixed(4)}°, ${ln.toFixed(4)}°`, 'gm-pop-sub')
+            );
+            const row = el('div', undefined, 'gm-pop-actions');
+            row.append(makeShareLinkBtn({ lat: la, lng: ln, regiao: dl.regiao || '' }, dl.regiao || 'Região'));
+            body.append(row);
+          });
+          return true;
+        }
+      }
+      return false;
     },
     flyTo, fitCoords, resetView, locateUser, toggleFullscreen, setFullscreen, isFullscreen: isFs
   };

@@ -6,6 +6,17 @@ import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { activeTeamEntry, isEnvAdmin, registrosParaLeitor } from './rbac.mjs';
 import { commentMediaIds, orphanMediaIds } from './post-media.mjs';
+import {
+  INSTITUCIONAL_CATEGORIAS,
+  FUNCOES_GUARDIAO,
+  VALID_FUNCOES,
+  normalizeFuncoesList,
+  isReadOnlyFuncoes,
+  defaultPermissoesParaFuncoes,
+  ensureInstitucionalState,
+  guardiaoInstitucionalActions,
+  guardiaoInstitucionalAction,
+} from './guardiao-institucional.mjs';
 
 export const DENUNCIA_TIPOS = {
   invasao: { label: 'Invasão de território', emoji: '⚔', color: '#c43e22' },
@@ -17,7 +28,10 @@ export const DENUNCIA_TIPOS = {
   queimada: { label: 'Queimada', emoji: '🔥', color: '#ef6c00' },
   poluicao_rio: { label: 'Poluição de rio', emoji: '💧', color: '#1e88e5' },
   fauna_flora: { label: 'Fauna / Flora', emoji: '🌿', color: '#2e7d32' },
-  conflito_armado: { label: 'Conflito armado', emoji: '⚠', color: '#1f1f1f' }
+  conflito_armado: { label: 'Conflito armado', emoji: '⚠', color: '#1f1f1f' },
+  degradacao_ambiental: { label: 'Degradação ambiental', emoji: '🏚', color: '#854d0e' },
+  ameaca_territorial: { label: 'Ameaças territoriais', emoji: '🛡️', color: '#b91c1c' },
+  outras: { label: 'Outras ocorrências', emoji: '📌', color: '#475569' }
 };
 
 export const DENUNCIA_STATUSES = [
@@ -101,7 +115,8 @@ export const guardiaoAdminActions = [
   'guardiao_admin_povo_save',
   'guardiao_admin_povo_delete',
   'guardiao_admin_gestor_save',
-  'guardiao_admin_gestor_status'
+  'guardiao_admin_gestor_status',
+  ...guardiaoInstitucionalActions
 ];
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -292,19 +307,36 @@ export function getGuardiaoGestor(state, account) {
 
 export function getGuardiaoRole(state, account, env = process.env) {
   if (!account || isAccountSuspended(account)) {
-    return { role: null, isGeneralAdmin: false, isActive: false, gestor: null };
+    return { role: null, isGeneralAdmin: false, isActive: false, gestor: null, funcoes: [], funcaoPrincipal: null, readOnly: false, permissoes: null };
   }
   if (isGeneralGuardiaoAdmin(state, account, env)) {
-    return { role: 'admin_geral', isGeneralAdmin: true, isActive: true, gestor: getGuardiaoGestor(state, account) };
+    return {
+      role: 'admin_geral',
+      isGeneralAdmin: true,
+      isActive: true,
+      gestor: getGuardiaoGestor(state, account),
+      funcoes: ['admin_geral'],
+      funcaoPrincipal: 'admin_geral',
+      readOnly: false,
+      permissoes: defaultPermissoesParaFuncoes(['admin_geral']),
+    };
   }
   const gestor = getGuardiaoGestor(state, account);
-  if (!gestor) return { role: null, isGeneralAdmin: false, isActive: false, gestor: null };
+  if (!gestor) return { role: null, isGeneralAdmin: false, isActive: false, gestor: null, funcoes: [], funcaoPrincipal: null, readOnly: false, permissoes: null };
   const isActive = gestor.status === 'ativo';
+  const funcoes = normalizeFuncoesList(gestor.funcao, gestor.funcoes);
+  const funcaoPrincipal = funcoes[0];
+  const readOnly = isReadOnlyFuncoes(funcoes);
+  const isLead = funcoes.includes('lideranca');
   return {
-    role: gestor.funcao === 'lideranca' ? 'lideranca' : 'moderador',
+    role: isLead ? 'lideranca' : 'moderador',
     isGeneralAdmin: false,
     isActive,
-    gestor
+    gestor,
+    funcoes,
+    funcaoPrincipal,
+    readOnly,
+    permissoes: defaultPermissoesParaFuncoes(funcoes, gestor.permissoes),
   };
 }
 
@@ -324,7 +356,14 @@ function canAccessDenuncia(info, d) {
   if (!info.isActive) return false;
   if (info.isGeneralAdmin) return true;
   const g = info.gestor;
-  if (!g || d.povoId !== g.povoId) return false;
+  if (!g) return false;
+  if (g.organizacaoId && d.organizacaoId && g.organizacaoId === d.organizacaoId) {
+    if (Array.isArray(g.territoriosIds) && g.territoriosIds.length > 0 && d.terraId && !g.territoriosIds.includes(d.terraId)) {
+      return false;
+    }
+    return true;
+  }
+  if (!g.povoId || d.povoId !== g.povoId) return false;
   if (d.roteamentoStatus && d.roteamentoStatus !== 'encaminhada_povo') return false;
   if (Array.isArray(g.territoriosIds) && g.territoriosIds.length > 0 && !g.territoriosIds.includes(d.terraId)) {
     return false;
@@ -581,6 +620,7 @@ export function ensureGuardiaoState(state) {
       state.guardiao.seeded = true;
     }
   }
+  ensureInstitucionalState(state.guardiao);
   return state.guardiao;
 }
 
@@ -1061,6 +1101,9 @@ function projectDenuncia(d, includePrivate = false, full = false, accountsById =
     cosmovisao: cosm.texto,
     cosmovisaoTruncada: cosm.truncado,
     comunidade: d.comunidade || '',
+    organizacaoId: d.organizacaoId || '',
+    organizacaoNome: d.organizacaoNome || '',
+    organizacaoCategoria: d.organizacaoCategoria || '',
     data_ocorrencia: d.data_ocorrencia,
     latitude: d.latitude,
     longitude: d.longitude,
@@ -1312,6 +1355,9 @@ export function guardiaoView(state, account, env = process.env, opts = {}) {
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
       .map(t => projectTerra(t, roleInfo)),
     povos: g.povos.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+    organizacoes: (g.organizacoes || [])
+      .filter(o => o.statusAutorizacao === 'ativa')
+      .map(o => ({ id: o.id, nome: o.nomePublico || o.nome, categoria: o.categoria, uf: o.uf || '', municipio: o.municipio || '', regiao: o.regiao || '' })),
     pontos,
     trilhas,
     vegetacao,
@@ -1421,11 +1467,18 @@ export function guardiaoAdminView(state, viewer, env = process.env, opts = {}) {
     ? base.povos
     : base.povos.filter(p => p.id === roleInfo.gestor?.povoId);
   const scopedAudit = (g.audit || []).filter(a => {
-    if (roleInfo.isGeneralAdmin) return true;
+    if (roleInfo.isGeneralAdmin || (roleInfo.funcoes || []).includes('auditor')) return true;
     if (a.povoId && roleInfo.gestor?.povoId && a.povoId !== roleInfo.gestor.povoId) return false;
     if (a.terraId && roleInfo.gestor?.territoriosIds?.length && !roleInfo.gestor.territoriosIds.includes(a.terraId)) return false;
     return a.povoId === roleInfo.gestor?.povoId || a.by === `id:${viewer.id}`;
   });
+  const scopedOrgs = roleInfo.isGeneralAdmin
+    ? (g.organizacoes || [])
+    : (g.organizacoes || []).filter(o =>
+      (roleInfo.gestor?.povoId && o.povoId === roleInfo.gestor.povoId) ||
+      (roleInfo.gestor?.organizacaoId && o.id === roleInfo.gestor.organizacaoId) ||
+      o.representanteUserId === viewer.id
+    );
   const candidateAccounts = (roleInfo.isGeneralAdmin || roleInfo.role === 'lideranca')
     ? (state.accounts || []).map(a => ({
       id: a.id,
@@ -1437,8 +1490,15 @@ export function guardiaoAdminView(state, viewer, env = process.env, opts = {}) {
   return {
     roleInfo: base.guardiaoRole,
     canManageLiderancas: roleInfo.isGeneralAdmin,
-    canManageModeradores: roleInfo.isGeneralAdmin || (roleInfo.role === 'lideranca' && roleInfo.isActive),
-    canManageTerras: canDemarcateTerritorio(roleInfo),
+    canManageModeradores: roleInfo.isGeneralAdmin || (roleInfo.role === 'lideranca' && roleInfo.isActive && !roleInfo.readOnly),
+    canManageTerras: !roleInfo.readOnly && canDemarcateTerritorio(roleInfo),
+    canManageOrgs: roleInfo.isGeneralAdmin || (roleInfo.role === 'lideranca' && roleInfo.isActive && !roleInfo.readOnly),
+    canViewAudit: roleInfo.isGeneralAdmin || roleInfo.permissoes?.consultarAuditoria === true || (roleInfo.funcoes || []).includes('auditor'),
+    readOnly: !!roleInfo.readOnly,
+    organizacoes: scopedOrgs,
+    categoriasInstitucionais: INSTITUCIONAL_CATEGORIAS,
+    funcoesCatalogo: FUNCOES_GUARDIAO,
+    autorizacoes: (g.autorizacoes || []).slice(0, 80),
     stats: {
       ...base.stats,
       denunciasPendentes: base.stats.denunciasPendentesAcessiveis ?? (base.allDenuncias || []).filter(d => ['pendente', 'em_analise', 'info_solicitada'].includes(d.status)).length
@@ -1480,6 +1540,8 @@ export function guardiaoAction(state, account, body, upload = null, env = proces
       if (descricao.length < 10) fail(400, 'Descreva a ocorrência com pelo menos 10 caracteres.');
       const cosmovisao = cleanMultiline(body.cosmovisao || '', 2000, false, 'a cosmovisão');
       const comunidade = clean(body.comunidade || '', 120, false, 'a comunidade/povo');
+      const orgId = clean(body.organizacaoId || '', 80, false, 'a comunidade ou organização');
+      const orgObj = orgId ? (g.organizacoes || []).find(o => o.id === orgId && o.statusAutorizacao === 'ativa') : null;
       const rawDate = String(body.data_ocorrencia || new Date(now).toISOString().slice(0, 10)).slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) fail(400, 'Informe uma data válida.');
       const [lat, lng] = validCoord(body.latitude, body.longitude);
@@ -1494,7 +1556,10 @@ export function guardiaoAction(state, account, body, upload = null, env = proces
         classificacao: tipo,
         descricao,
         cosmovisao,
-        comunidade,
+        comunidade: comunidade || orgObj?.nome || '',
+        organizacaoId: orgObj?.id || '',
+        organizacaoNome: orgObj?.nome || '',
+        organizacaoCategoria: orgObj?.categoria || '',
         data_ocorrencia: rawDate,
         latitude: roundSafeCoord(lat),
         longitude: roundSafeCoord(lng),
@@ -1873,6 +1938,13 @@ export function guardiaoAdminAction(state, actor, body, env = process.env, now =
     fail(403, 'Acesso restrito à equipe autorizada do Guardião da Floresta.');
   }
   const g = ensureGuardiaoState(state);
+  if (roleInfo.readOnly) {
+    fail(403, 'Seu perfil é somente leitura (Observador Territorial ou Auditor) e não pode alterar registros operacionais.');
+  }
+  if (guardiaoInstitucionalActions.has(body.action)) {
+    const res = guardiaoInstitucionalAction(state, g, actor, roleInfo, body, now);
+    return { ...res, guardiaoAdmin: guardiaoAdminView(state, actor, env), guardiao: guardiaoView(state, actor, env) };
+  }
 
   switch (body.action) {
     case 'guardiao_admin_denuncia_status': {
@@ -2289,9 +2361,12 @@ export function guardiaoAdminAction(state, actor, body, env = process.env, now =
       if (!roleInfo.isGeneralAdmin && roleInfo.role !== 'lideranca') {
         fail(403, 'Somente a administração central ou lideranças autorizadas podem cadastrar gestores.');
       }
-      const funcao = body.funcao === 'lideranca' ? 'lideranca' : 'moderador';
-      if (funcao === 'lideranca' && !roleInfo.isGeneralAdmin) {
-        fail(403, 'Somente o administrador geral do Etnias pode cadastrar ou editar lideranças.');
+      const rawFuncao = String(body.funcao || '').trim();
+      const funcao = VALID_FUNCOES.has(rawFuncao) ? rawFuncao : 'moderador';
+      const funcoes = normalizeFuncoesList(funcao, body.funcoes);
+      const wantsLeadOrAdmin = funcoes.includes('lideranca') || funcoes.includes('admin_geral') || funcoes.includes('auditor');
+      if (wantsLeadOrAdmin && !roleInfo.isGeneralAdmin) {
+        fail(403, 'Somente o administrador geral do Etnias pode cadastrar ou editar lideranças, administradores ou auditores.');
       }
       const userQuery = clean(body.userQuery || body.userId || '', 120, true, 'o usuário do Etnias');
       const normQ = userQuery.replace(/^@/, '').toLowerCase();
@@ -2305,19 +2380,26 @@ export function guardiaoAdminAction(state, actor, body, env = process.env, now =
         fail(400, 'Esta conta está suspensa na plataforma Etnias.site e não pode ser autorizada no Guardião.');
       }
 
+      const organizacaoId = clean(body.organizacaoId || '', 80, false, 'a organização vinculada');
+      const orgObj = organizacaoId ? (g.organizacoes || []).find(o => o.id === organizacaoId) : null;
+      if (organizacaoId && !orgObj) fail(400, 'Selecione uma comunidade ou organização válida.');
+
       let povoId = clean(body.povoId || '', 80, false, 'o povo indígena');
       if (!roleInfo.isGeneralAdmin) {
         povoId = roleInfo.gestor.povoId;
       }
-      const povoObj = g.povos.find(p => p.id === povoId);
-      if (!povoObj) fail(400, 'Selecione um povo indígena válido.');
+      const povoObj = povoId ? g.povos.find(p => p.id === povoId) : null;
+      if (!povoObj && !orgObj) fail(400, 'Selecione um povo indígena ou uma comunidade/organização válida.');
 
       let territoriosIds = Array.isArray(body.territoriosIds) ? body.territoriosIds.map(x => String(x || '').trim()).filter(Boolean) : [];
-      // Valida que os territórios pertencem ao povo selecionado
-      territoriosIds = territoriosIds.filter(tid => {
-        const t = g.terras.find(tx => tx.id === tid);
-        return t && t.povo_id === povoId;
-      });
+      if (povoObj) {
+        territoriosIds = territoriosIds.filter(tid => {
+          const t = g.terras.find(tx => tx.id === tid);
+          return t && t.povo_id === povoId;
+        });
+      } else {
+        territoriosIds = territoriosIds.filter(tid => g.terras.some(tx => tx.id === tid));
+      }
       if (!roleInfo.isGeneralAdmin && Array.isArray(roleInfo.gestor.territoriosIds) && roleInfo.gestor.territoriosIds.length > 0) {
         const allowedSet = new Set(roleInfo.gestor.territoriosIds);
         if (territoriosIds.some(tid => !allowedSet.has(tid))) {
@@ -2330,16 +2412,14 @@ export function guardiaoAdminAction(state, actor, body, env = process.env, now =
 
       const nomeCompleto = clean(body.nomeCompleto || targetAccount.name || '', 140, true, 'o nome completo');
       const status = ['ativo', 'suspenso', 'revogado'].includes(body.status) ? body.status : 'ativo';
+      const tipoVinculo = clean(body.tipoVinculo || '', 60) || (orgObj ? orgObj.categoria : 'povo_indigena');
+      const areaResponsabilidade = clean(body.areaResponsabilidade || '', 160);
       const rawPerms = body.permissoes && typeof body.permissoes === 'object' ? body.permissoes : {};
       const permissoes = {
-        aceitarDenuncia: true,
-        verificarDenuncia: funcao === 'lideranca' ? true : rawPerms.verificarDenuncia === true,
-        rejeitarDenuncia: funcao === 'lideranca' ? true : rawPerms.rejeitarDenuncia === true,
-        solicitarInfo: rawPerms.solicitarInfo !== false,
-        analisarDenuncia: rawPerms.analisarDenuncia !== false,
-        encaminharDenuncia: rawPerms.encaminharDenuncia !== false,
-        demarcacaoPropria: funcao === 'lideranca' ? (rawPerms.demarcacaoPropria !== false) : rawPerms.demarcacaoPropria === true
+        aceitarDenuncia: !isReadOnlyFuncoes(funcoes),
+        ...defaultPermissoesParaFuncoes(funcoes, rawPerms),
       };
+      const vinculoNome = povoObj?.nome || orgObj?.nome || '';
 
       const existing = g.gestores.find(m => m.userId === targetAccount.id);
       if (existing) {
@@ -2349,24 +2429,30 @@ export function guardiaoAdminAction(state, actor, body, env = process.env, now =
         if (!roleInfo.isGeneralAdmin && existing.revogadoPorAdminGeral && status === 'ativo') {
           fail(403, 'Este acesso foi suspenso ou revogado pela administração central do Etnias e só pode ser reativado por ela.');
         }
-        const prev = `${existing.funcao} · ${existing.povoNome} · ${existing.status}`;
+        const prev = `${existing.funcao} · ${existing.povoNome || existing.organizacaoNome || ''} · ${existing.status}`;
         existing.nomeCompleto = nomeCompleto;
         existing.username = targetAccount.username || '';
-        existing.povoId = povoId;
-        existing.povoNome = povoObj.nome;
+        existing.povoId = povoObj?.id || '';
+        existing.povoNome = povoObj?.nome || '';
+        existing.organizacaoId = orgObj?.id || '';
+        existing.organizacaoNome = orgObj?.nome || '';
+        existing.tipoVinculo = tipoVinculo;
+        existing.areaResponsabilidade = areaResponsabilidade;
         existing.territoriosIds = territoriosIds;
         existing.funcao = funcao;
+        existing.funcoes = funcoes;
         existing.status = status;
         if (roleInfo.isGeneralAdmin) existing.revogadoPorAdminGeral = status !== 'ativo';
         existing.permissoes = permissoes;
         existing.responsavelAutorizacaoId = actor.id;
         existing.responsavelAutorizacaoNome = actor.name || 'Equipe';
+        existing.autorizadoEm = existing.autorizadoEm || now;
         existing.updatedAt = now;
-        appendAudit(state, actor, `${funcao === 'lideranca' ? 'Liderança' : 'Moderador'} atualizado`, `${nomeCompleto} (@${existing.username || existing.userId})`, `${povoObj.nome} · ${status}`, now, {
-          povoId,
-          povoNome: povoObj.nome,
+        appendAudit(state, actor, `${funcao === 'lideranca' ? 'Liderança' : 'Gestor'} atualizado`, `${nomeCompleto} (@${existing.username || existing.userId})`, `${vinculoNome} · ${funcoes.join(', ')} · ${status}`, now, {
+          povoId: existing.povoId,
+          povoNome: vinculoNome,
           estadoAnterior: prev,
-          estadoPosterior: `${funcao} · ${povoObj.nome} · ${status}`
+          estadoPosterior: `${funcoes.join(', ')} · ${vinculoNome} · ${status}`
         });
         return { gestor: existing, guardiao: guardiaoView(state, actor, env) };
       } else {
@@ -2375,31 +2461,37 @@ export function guardiaoAdminAction(state, actor, body, env = process.env, now =
           userId: targetAccount.id,
           username: targetAccount.username || '',
           nomeCompleto,
-          povoId,
-          povoNome: povoObj.nome,
+          povoId: povoObj?.id || '',
+          povoNome: povoObj?.nome || '',
+          organizacaoId: orgObj?.id || '',
+          organizacaoNome: orgObj?.nome || '',
+          tipoVinculo,
+          areaResponsabilidade,
           territoriosIds,
           funcao,
+          funcoes,
           status,
           permissoes,
           cadastradoPorId: actor.id,
           cadastradoPorNome: actor.name || 'Equipe',
           responsavelAutorizacaoId: actor.id,
           responsavelAutorizacaoNome: actor.name || 'Equipe',
+          autorizadoEm: now,
           createdAt: now,
           updatedAt: now
         };
         g.gestores.unshift(entry);
-        appendAudit(state, actor, `${funcao === 'lideranca' ? 'Liderança' : 'Moderador'} cadastrado`, `${nomeCompleto} (@${entry.username || entry.userId})`, `${povoObj.nome} · ${status}`, now, {
-          povoId,
-          povoNome: povoObj.nome,
+        appendAudit(state, actor, `${funcao === 'lideranca' ? 'Liderança' : 'Gestor'} cadastrado`, `${nomeCompleto} (@${entry.username || entry.userId})`, `${vinculoNome} · ${funcoes.join(', ')} · ${status}`, now, {
+          povoId: entry.povoId,
+          povoNome: vinculoNome,
           estadoAnterior: 'sem_acesso',
-          estadoPosterior: `${funcao} · ${povoObj.nome} · ${status}`
+          estadoPosterior: `${funcoes.join(', ')} · ${vinculoNome} · ${status}`
         });
         pushGuardiaoNotice(
           state,
           targetAccount.id,
           'Autorização no Guardião da Floresta',
-          `Você foi autorizado como ${funcao === 'lideranca' ? 'Liderança territorial' : 'Moderador territorial'} do povo ${povoObj.nome}.`,
+          `Você foi autorizado no Guardião (${funcoes.join(', ')}) vinculado a ${vinculoNome}.`,
           '/guardiao/',
           now
         );
