@@ -72,7 +72,7 @@ if ($type == 'new_post') {
 
                 if (preg_match('%(?:youtube(?:-nocookie)?\.com/(?:[^/]+/.+/|(?:v|e(?:mbed)?)/|.*[?&]v=)|youtu\.be/)([^"&?/ ]{11})%i', $_POST["postText"], $match)) {
                     $youtube_video = Wo_Secure($match[1]);
-                    $api_request   = file_get_contents('https://www.googleapis.com/youtube/v3/videos?id=' . $youtube_video . '&key=AIzaSyDoOC41IwRzX5XvP7bNiCJXJfcK14HalM0&part=snippet,contentDetails,statistics,status');
+                    $api_request   = file_get_contents('https://www.googleapis.com/youtube/v3/videos?id=' . $youtube_video . '&key=' . getenv('GOOGLE_API_KEY') . '&part=snippet,contentDetails,statistics,status');
                     $thumbnail     = '';
                     if (!empty($api_request)) {
                         $json_decode = json_decode($api_request);
