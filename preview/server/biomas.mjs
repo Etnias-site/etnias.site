@@ -400,6 +400,7 @@ export function biomasView(state, me, params = new URLSearchParams(), now = Date
   const biomaF = cleanStr(params.get('bioma'), 40);
   const ufF = cleanStr(params.get('uf'), 10).toUpperCase();
   const terraF = cleanStr(params.get('terraId'), 80);
+  const orgF = cleanStr(params.get('organizacaoId'), 80);
   const reinoF = cleanStr(params.get('reino'), 16);
   const q = cleanStr(params.get('q'), 80).toLowerCase();
 
@@ -413,6 +414,7 @@ export function biomasView(state, me, params = new URLSearchParams(), now = Date
     if (biomaF && e.bioma !== biomaF) return false;
     if (ufF && String(e.uf || '').toUpperCase() !== ufF) return false;
     if (terraF && e.terraId !== terraF) return false;
+    if (orgF && e.organizacaoId !== orgF) return false;
     if (reinoF && e.reino !== reinoF) return false;
     if (q && !`${e.nomePopular} ${e.nomeCientifico} ${e.categoria} ${e.municipio} ${e.habitat}`.toLowerCase().includes(q)) return false;
     return true;
@@ -502,6 +504,7 @@ export function biomasAction(state, me, body, now = Date.now()) {
       municipio: cleanStr(body.municipio, 100),
       terraId: cleanStr(body.terraId, 80),
       povoId: cleanStr(body.povoId, 80) || r.povoId || '',
+      organizacaoId: cleanStr(body.organizacaoId, 80) || r.gestor?.organizacaoId || '',
       habitat: cleanStr(body.habitat, 280),
       alimentacao: cleanStr(body.alimentacao, 200),
       comportamento: cleanStr(body.comportamento, 240),

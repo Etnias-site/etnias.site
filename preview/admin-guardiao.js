@@ -6,6 +6,10 @@
   let editingTerra = null;
   let editingPovo = null;
   let editingGestor = null;
+  let editingOrg = null;
+  let orgCatFilter = '';
+  let orgUfFilter = '';
+  let orgStatusFilter = '';
   const revealedIds = new Set();
 
   const STATUS_META = {
@@ -58,6 +62,7 @@
     const isGeneral = !!ga.canManageLiderancas;
     const canManageMods = !!ga.canManageModeradores;
     const canManageTerras = !!ga.canManageTerras;
+    const canManageOrgs = !!ga.canManageOrgs;
     const perms = roleInfo.permissoes || {};
 
     const box = el('div', undefined, 'adm-guardiao');
@@ -159,6 +164,7 @@
       ['campo', `Coleta & Vegetação (${campoTotal})`],
       ...(canManageMods ? [['gestores', `Lideranças & Moderadores (${(ga.gestores || []).length})`]] : []),
       ...(canManageTerras ? [['terras', `Demarcação Territorial (${(ga.terras || []).length})`]] : []),
+      ...(canManageOrgs ? [['organizacoes', `Comunidades & Organizações (${(ga.organizacoes || []).length})`]] : []),
       ...(isGeneral ? [['povos', `Povos (${(ga.povos || []).length})`]] : []),
       ['auditoria', `Auditoria (${(ga.audit || []).length})`]
     ];
@@ -505,15 +511,30 @@
         if (match && !iNome.value.trim()) iNome.value = match.name || '';
       };
 
-      const lFunc = el('label', 'Função *');
+      const funcoesCatalogo = ga.funcoesCatalogo || [
+        { id: 'lideranca', label: 'Liderança do Povo ou Comunidade' },
+        { id: 'coordenador_territorial', label: 'Coordenador Territorial' },
+        { id: 'moderador_territorial', label: 'Moderador Territorial' },
+        { id: 'moderador_denuncias', label: 'Moderador de Denúncias' },
+        { id: 'agente_ambiental', label: 'Agente Ambiental' },
+        { id: 'agente_demarcacao', label: 'Agente de Demarcação' },
+        { id: 'observador_territorial', label: 'Observador Territorial' },
+        { id: 'auditor', label: 'Auditor' },
+      ];
+      const allowedFuncs = isGeneral
+        ? funcoesCatalogo
+        : funcoesCatalogo.filter(f => !['admin_geral', 'lideranca', 'auditor'].includes(f.id));
+
+      const lFunc = el('label', 'Função principal *');
       const sFunc = el('select');
-      if (isGeneral) sFunc.append(new Option('Liderança territorial', 'lideranca'));
-      sFunc.append(new Option('Agente territorial (demarcação e moderação do povo)', 'moderador'));
-      sFunc.value = isGeneral ? (cur.funcao || 'lideranca') : 'moderador';
+      allowedFuncs.forEach(f => sFunc.append(new Option(f.label, f.id)));
+      const curFuncVal = cur.funcao === 'moderador' ? 'moderador_territorial' : (cur.funcao || (isGeneral ? 'lideranca' : 'moderador_territorial'));
+      sFunc.value = allowedFuncs.some(f => f.id === curFuncVal) ? curFuncVal : allowedFuncs[0].id;
       lFunc.append(sFunc);
 
-      const lPovo = el('label', 'Povo indígena *');
+      const lPovo = el('label', 'Povo indígena (opcional se vinculado a comunidade/org)');
       const sPovo = el('select');
+      if (isGeneral) sPovo.append(new Option('— Nenhum povo específico —', ''));
       povos.forEach(p => {
         const o = new Option(`${p.nome} (${p.regiao})`, p.id);
         if (cur.povoId === p.id) o.selected = true;
@@ -521,6 +542,25 @@
       });
       if (!isGeneral) sPovo.disabled = true;
       lPovo.append(sPovo);
+
+      const orgsList = ga.organizacoes || [];
+      const lOrg = el('label', 'Comunidade ou Organização vinculada');
+      const sOrg = el('select');
+      sOrg.append(new Option('— Nenhuma organização específica —', ''));
+      orgsList.forEach(o => {
+        const opt = new Option(`${o.nome} (${o.uf || o.categoria})`, o.id);
+        if (cur.organizacaoId === o.id) opt.selected = true;
+        sOrg.append(opt);
+      });
+      lOrg.append(sOrg);
+
+      const lArea = el('label', 'Área de responsabilidade');
+      const iArea = el('input');
+      iArea.type = 'text';
+      iArea.maxLength = 160;
+      iArea.value = cur.areaResponsabilidade || '';
+      iArea.placeholder = 'Ex.: Aldeia X, Ilha do Marajó, Setor Norte…';
+      lArea.append(iArea);
 
       const lSt = el('label', 'Status da autorização');
       const sSt = el('select');
@@ -531,8 +571,23 @@
       });
       lSt.append(sSt);
 
-      grid.append(lUser, lNome, lFunc, lPovo, lSt);
+      grid.append(lUser, lNome, lFunc, lPovo, lOrg, lArea, lSt);
       form.append(grid);
+
+      // Múltiplas funções (opcional — §6)
+      const extraFuncsSet = new Set(Array.isArray(cur.funcoes) ? cur.funcoes : []);
+      const extraFuncBox = el('div', undefined, 'gf-form-section');
+      extraFuncBox.append(el('strong', 'Funções adicionais autorizadas (opcional)'));
+      const extraFuncRow = el('div', undefined, 'adm-filter-bar');
+      allowedFuncs.forEach(f => {
+        const lbl = el('label', undefined, 'adm-check');
+        const cb = el('input'); cb.type = 'checkbox'; cb.checked = extraFuncsSet.has(f.id);
+        cb.onchange = () => { if (cb.checked) extraFuncsSet.add(f.id); else extraFuncsSet.delete(f.id); };
+        lbl.append(cb, el('span', f.label));
+        extraFuncRow.append(lbl);
+      });
+      extraFuncBox.append(extraFuncRow);
+      form.append(extraFuncBox);
 
       // Territórios autorizados do povo
       const terrBox = el('div', undefined, 'gf-form-section');
@@ -578,8 +633,10 @@
       const pInfo = mkCheck('Pode solicitar informações', cp.solicitarInfo !== false);
       const pAna = mkCheck('Pode colocar em análise', cp.analisarDenuncia !== false);
       const pEnc = mkCheck('Pode encaminhar ocorrências', cp.encaminharDenuncia !== false);
-      const pDem = mkCheck('🗺️ Pode demarcar e editar territórios do seu povo', cp.demarcacaoPropria === true || (cur.funcao === 'lideranca' && cp.demarcacaoPropria !== false));
-      permRow.append(pVer.lbl, pRej.lbl, pInfo.lbl, pAna.lbl, pEnc.lbl, pDem.lbl);
+      const pDem = mkCheck('🗺️ Pode demarcar e editar territórios', cp.demarcacaoPropria === true || (cur.funcao === 'lideranca' && cp.demarcacaoPropria !== false));
+      const pAmb = mkCheck('🌿 Pode registrar dados ambientais (queimadas, fauna e flora)', cp.registrarQueimadas === true || cp.cadastrarFauna === true);
+      const pAud = mkCheck('📋 Pode consultar auditoria', cp.consultarAuditoria === true);
+      permRow.append(pVer.lbl, pRej.lbl, pInfo.lbl, pAna.lbl, pEnc.lbl, pDem.lbl, pAmb.lbl, pAud.lbl);
       permBox.append(permRow);
       form.append(permBox);
 
@@ -589,12 +646,16 @@
 
       form.onsubmit = async e => {
         e.preventDefault();
+        const funcoesArr = [sFunc.value, ...[...extraFuncsSet].filter(x => x !== sFunc.value)];
         const payload = {
           action: 'guardiao_admin_gestor_save',
           userQuery: iUser.value.trim(),
           nomeCompleto: iNome.value.trim(),
           funcao: sFunc.value,
+          funcoes: funcoesArr,
           povoId: sPovo.value,
+          organizacaoId: sOrg.value,
+          areaResponsabilidade: iArea.value.trim(),
           status: sSt.value,
           territoriosIds: [...selectedTerrIds],
           permissoes: {
@@ -604,7 +665,13 @@
             solicitarInfo: pInfo.cb.checked,
             analisarDenuncia: pAna.cb.checked,
             encaminharDenuncia: pEnc.cb.checked,
-            demarcacaoPropria: pDem.cb.checked
+            demarcacaoPropria: pDem.cb.checked,
+            editarDemarcacao: pDem.cb.checked,
+            registrarQueimadas: pAmb.cb.checked,
+            registrarDesmatamento: pAmb.cb.checked,
+            cadastrarFauna: pAmb.cb.checked,
+            cadastrarFlora: pAmb.cb.checked,
+            consultarAuditoria: pAud.cb.checked,
           }
         };
         editingGestor = null;
@@ -940,6 +1007,222 @@
       return box;
     }
 
+    // 4B. COMUNIDADES & ORGANIZAÇÕES (Guardião v2.0 — §§3, 4, 10, 16)
+    if (subTab === 'organizacoes' && canManageOrgs) {
+      const orgs = ga.organizacoes || [];
+      const cats = ga.categoriasInstitucionais || [];
+      const catLabel = id => (cats.find(c => c.id === id)?.label || id);
+      const associacoes = orgs.filter(o => ['associacao_indigena', 'associacao_quilombola', 'associacao_comunitaria'].includes(o.categoria));
+      const accounts = ga.candidateAccounts || [];
+      const terrasAll = ga.allTerras || ga.terras || [];
+      const povosAll = ga.allPovos || ga.povos || [];
+
+      const formCard = el('section', undefined, 'adm-card');
+      const cur = editingOrg || {};
+      const hd = el('div', undefined, 'adm-card-head');
+      hd.append(el('h3', cur.id ? `Editar cadastro · ${cur.nome}` : 'Cadastrar Comunidade ou Organização'));
+      if (cur.id) hd.append(btn('Cancelar edição', () => { editingOrg = null; render(); }));
+      formCard.append(
+        hd,
+        el('p', 'Cadastros independentes de povos, comunidades indígenas, comunidades quilombolas, associações e organizações. Não exige CNPJ ou estatuto. O vínculo com associação não transfere autoridade territorial automática.', 'adm-muted')
+      );
+
+      const form = el('form', undefined, 'adm-form');
+      const mkInp = (lbl, val, ph, max = 160, req = false) => {
+        const l = el('label', lbl);
+        const inp = el('input'); inp.type = 'text'; inp.value = val || ''; inp.placeholder = ph || ''; inp.maxLength = max; if (req) inp.required = true;
+        l.append(inp);
+        return { l, inp };
+      };
+
+      const g1 = el('div', undefined, 'adm-form-grid');
+      const fNome = mkInp('Nome da comunidade ou organização *', cur.nome, 'Ex.: Comunidade Quilombola do Marajó', 160, true);
+      const lCat = el('label', 'Categoria de cadastro *');
+      const sCat = el('select');
+      cats.forEach(c => sCat.append(new Option(c.label, c.id)));
+      sCat.value = cur.categoria || 'comunidade_indigena';
+      lCat.append(sCat);
+      const fPub = mkInp('Nome de identificação pública', cur.nomePublico, 'Como aparece no Guardião', 160);
+      const fUf = mkInp('Estado (UF)', cur.uf, 'Ex.: PA, AM, BA', 4);
+      const fMun = mkInp('Município', cur.municipio, 'Ex.: Soure, Breves, Manaus', 120);
+      const fLoc = mkInp('Localidade / Aldeia / Rio', cur.localidade, 'Ex.: Rio Arari, Gleba Norte', 140);
+      const fReg = mkInp('Região de atuação', cur.regiao, 'Ex.: Ilha do Marajó, Alto Rio Negro', 120);
+      const lStA = el('label', 'Situação da autorização');
+      const sStA = el('select');
+      [['ativa', 'Ativa'], ['pendente', 'Pendente'], ['suspensa', 'Suspensa'], ['revogada', 'Revogada']].forEach(([v, lb]) => sStA.append(new Option(lb, v)));
+      sStA.value = cur.statusAutorizacao || (isGeneral ? 'ativa' : 'pendente');
+      lStA.append(sStA);
+      g1.append(fNome.l, lCat, fPub.l, fUf.l, fMun.l, fLoc.l, fReg.l, lStA);
+      form.append(g1);
+
+      const g2 = el('div', undefined, 'adm-form-grid');
+      const fRepNome = mkInp('Nome da liderança ou representante', cur.representanteNome, 'Nome completo', 140);
+      const lRepUser = el('label', 'Usuário vinculado ao Etnias');
+      const sRepUser = el('select');
+      sRepUser.append(new Option('— Selecionar conta do Etnias —', ''));
+      accounts.forEach(a => sRepUser.append(new Option(`${a.name}${a.username ? ` (@${a.username})` : ''}`, a.id)));
+      sRepUser.value = cur.representanteUserId || '';
+      lRepUser.append(sRepUser);
+      const fRepCont = mkInp('E-mail ou contato', cur.representanteContato, 'E-mail ou WhatsApp', 140);
+      const fRepFunc = mkInp('Função na organização', cur.representanteFuncao, 'Ex.: Cacique, Presidente, Coordenadora', 100);
+      const fForma = mkInp('Forma de representação', cur.formaRepresentacao, 'Ex.: Assembleia comunitária, Indicação tradicional', 120);
+      const lPovoOrg = el('label', 'Povo indígena relacionado (opcional)');
+      const sPovoOrg = el('select');
+      sPovoOrg.append(new Option('— Independente / Não aplicável —', ''));
+      povosAll.forEach(p => sPovoOrg.append(new Option(`${p.nome} (${p.regiao})`, p.id)));
+      sPovoOrg.value = cur.povoId || '';
+      lPovoOrg.append(sPovoOrg);
+      g2.append(fRepNome.l, lRepUser, fRepCont.l, fRepFunc.l, fForma.l, lPovoOrg);
+      form.append(g2);
+
+      const lDesc = el('label', 'Descrição institucional e áreas de uso comunitário');
+      const taDesc = el('textarea'); taDesc.rows = 2; taDesc.maxLength = 1500; taDesc.value = cur.descricao || '';
+      taDesc.placeholder = 'Atuação, histórico da comunidade/organização, áreas de uso comunitário…';
+      lDesc.append(taDesc);
+      form.append(lDesc);
+
+      // Documentação opcional (§4.3 — sem exigir CNPJ ou estatuto)
+      const fDoc = mkInp('Documentação de apoio (opcional — sem exigir CNPJ/estatuto)', cur.documentos?.[0]?.nome || '', 'Ex.: Ata de assembleia 2026, Carta de indicação, Estatuto…', 140);
+      form.append(fDoc.l);
+
+      // Territórios relacionados + Vínculo com Associações (§10)
+      const selTerr = new Set(cur.territoriosIds || []);
+      if (terrasAll.length) {
+        const tb = el('div', undefined, 'gf-form-section');
+        tb.append(el('strong', 'Territórios relacionados (opcional)'));
+        const tr = el('div', undefined, 'adm-filter-bar');
+        terrasAll.forEach(t => {
+          const lb = el('label', undefined, 'adm-check');
+          const cb = el('input'); cb.type = 'checkbox'; cb.checked = selTerr.has(t.id);
+          cb.onchange = () => { if (cb.checked) selTerr.add(t.id); else selTerr.delete(t.id); };
+          lb.append(cb, el('span', t.nome));
+          tr.append(lb);
+        });
+        tb.append(tr);
+        form.append(tb);
+      }
+
+      const selAssoc = new Set(cur.associacaoIds || []);
+      if (associacoes.length) {
+        const ab = el('div', undefined, 'gf-form-section');
+        ab.append(el('strong', 'Associações vinculadas (opcional — não transfere autoridade territorial automática)'));
+        const ar = el('div', undefined, 'adm-filter-bar');
+        associacoes.filter(a => a.id !== cur.id).forEach(a => {
+          const lb = el('label', undefined, 'adm-check');
+          const cb = el('input'); cb.type = 'checkbox'; cb.checked = selAssoc.has(a.id);
+          cb.onchange = () => { if (cb.checked) selAssoc.add(a.id); else selAssoc.delete(a.id); };
+          lb.append(cb, el('span', `${a.nome} (${catLabel(a.categoria)})`));
+          ar.append(lb);
+        });
+        ab.append(ar);
+        form.append(ab);
+      }
+
+      const subOrg = el('button', cur.id ? 'Salvar alterações' : 'Salvar Comunidade / Organização', 'adm-btn is-primary');
+      subOrg.type = 'submit';
+      form.append(subOrg);
+
+      form.onsubmit = async e => {
+        e.preventDefault();
+        const docs = fDoc.inp.value.trim()
+          ? [{ tipo: 'Documento institucional', nome: fDoc.inp.value.trim() }]
+          : (cur.documentos || []);
+        const payload = {
+          action: 'guardiao_admin_org_save',
+          id: cur.id || undefined,
+          nome: fNome.inp.value.trim(),
+          categoria: sCat.value,
+          nomePublico: fPub.inp.value.trim(),
+          uf: fUf.inp.value.trim().toUpperCase(),
+          municipio: fMun.inp.value.trim(),
+          localidade: fLoc.inp.value.trim(),
+          regiao: fReg.inp.value.trim(),
+          statusAutorizacao: sStA.value,
+          representanteNome: fRepNome.inp.value.trim(),
+          representanteUserId: sRepUser.value,
+          representanteContato: fRepCont.inp.value.trim(),
+          representanteFuncao: fRepFunc.inp.value.trim(),
+          formaRepresentacao: fForma.inp.value.trim(),
+          povoId: sPovoOrg.value,
+          descricao: taDesc.value.trim(),
+          documentos: docs,
+          territoriosIds: [...selTerr],
+          associacaoIds: [...selAssoc],
+        };
+        editingOrg = null;
+        await act(payload, cur.id ? 'Cadastro institucional atualizado.' : 'Comunidade / Organização cadastrada.');
+      };
+      formCard.append(form);
+      box.append(formCard);
+
+      // Filtros + Lista (§16)
+      const listCard = el('section', undefined, 'adm-card');
+      listCard.append(el('h3', `Comunidades, Quilombos & Organizações (${orgs.length})`));
+      const fBar = el('div', undefined, 'adm-filter-bar');
+      const fCatSel = el('select');
+      fCatSel.append(new Option('Todas as categorias', ''));
+      cats.forEach(c => fCatSel.append(new Option(c.label, c.id)));
+      fCatSel.value = orgCatFilter;
+      fCatSel.onchange = () => { orgCatFilter = fCatSel.value; render(); };
+      const fUfInp = el('input'); fUfInp.type = 'text'; fUfInp.maxLength = 4; fUfInp.placeholder = 'UF (ex: PA)'; fUfInp.value = orgUfFilter;
+      fUfInp.onchange = () => { orgUfFilter = fUfInp.value.trim().toUpperCase(); render(); };
+      const fStSel = el('select');
+      [['', 'Todos status'], ['ativa', 'Ativa'], ['pendente', 'Pendente'], ['suspensa', 'Suspensa'], ['revogada', 'Revogada']].forEach(([v, lb]) => fStSel.append(new Option(lb, v)));
+      fStSel.value = orgStatusFilter;
+      fStSel.onchange = () => { orgStatusFilter = fStSel.value; render(); };
+      fBar.append(fCatSel, fUfInp, fStSel);
+      listCard.append(fBar);
+
+      const filtered = orgs.filter(o =>
+        (!orgCatFilter || o.categoria === orgCatFilter) &&
+        (!orgUfFilter || (o.uf || '').toUpperCase() === orgUfFilter) &&
+        (!orgStatusFilter || o.statusAutorizacao === orgStatusFilter)
+      );
+
+      if (!filtered.length) {
+        listCard.append(el('p', 'Nenhuma comunidade ou organização cadastrada neste filtro.', 'adm-empty'));
+      } else {
+        listCard.append(table(
+          ['Nome / Categoria', 'Localização', 'Representante', 'Vínculos', 'Status', 'Ações'],
+          filtered.map(o => {
+            const stCls = o.statusAutorizacao === 'ativa' ? 'is-ok' : o.statusAutorizacao === 'pendente' ? 'is-warn' : 'is-danger';
+            const acts = el('div', undefined, 'adm-actions');
+            acts.append(btn('Editar', () => { editingOrg = o; render(); }));
+            if (isGeneral) {
+              if (o.statusAutorizacao !== 'ativa') {
+                acts.append(btn('Ativar', () => act({ action: 'guardiao_admin_org_status', id: o.id, statusAutorizacao: 'ativa' }, 'Autorização ativada.'), 'is-primary'));
+              } else {
+                acts.append(btn('Suspender', async () => {
+                  const r = await ask({ title: `Suspender ${o.nome}`, help: 'Informe o motivo da suspensão.', confirm: 'Suspender', danger: true });
+                  if (r) act({ action: 'guardiao_admin_org_status', id: o.id, statusAutorizacao: 'suspensa', justificativa: r.reason }, 'Cadastro suspenso.');
+                }, 'is-danger-ghost'));
+              }
+              acts.append(btn('Excluir', async () => {
+                const r = await ask({ title: `Excluir ${o.nome}`, help: 'Remove o cadastro institucional.', confirm: 'Excluir', danger: true });
+                if (r) act({ action: 'guardiao_admin_org_delete', id: o.id, justificativa: r.reason }, 'Cadastro removido.');
+              }, 'is-danger-ghost'));
+            }
+            const nameCell = el('div');
+            nameCell.append(el('strong', o.nome), el('div', catLabel(o.categoria), 'adm-muted'));
+            const vincTxt = [
+              o.territoriosIds?.length ? `${o.territoriosIds.length} território(s)` : '',
+              o.associacaoIds?.length ? `${o.associacaoIds.length} associação(ões)` : '',
+            ].filter(Boolean).join(' · ') || 'Independente';
+            return [
+              nameCell,
+              [o.municipio, o.uf].filter(Boolean).join(' · ') || o.regiao || '—',
+              o.representanteNome ? `${o.representanteNome}${o.representanteUsername ? ` (@${o.representanteUsername})` : ''}` : '—',
+              vincTxt,
+              pill(o.statusAutorizacao || 'pendente', stCls),
+              acts,
+            ];
+          })
+        ));
+      }
+      box.append(listCard);
+      return box;
+    }
+
     // 5. AUDITORIA (somente leitura)
     const audit = ga.audit || [];
     const card = el('section', undefined, 'adm-card');
@@ -948,15 +1231,18 @@
     if (!audit.length) {
       card.append(el('p', 'Nenhuma ação administrativa registrada ainda.', 'adm-empty'));
     } else {
+      const fmtState = v => v ? (typeof v === 'string' ? v : Object.entries(v).filter(([, x]) => x !== undefined && x !== '').map(([k, x]) => `${k}: ${Array.isArray(x) ? x.join(',') : x}`).join(' · ')) : '—';
       card.append(table(
-        ['Data', 'Responsável', 'Povo / Território', 'Operação', 'Estado anterior → posterior', 'Motivo'],
+        ['Data', 'Responsável', 'Povo / Território', 'Operação', 'Estado anterior → posterior', 'Motivo / Detalhes'],
         audit.map(a => [
           fmtDate(a.at),
           a.byName || 'Equipe',
           [a.povoNome, a.terraNome].filter(Boolean).join(' · ') || '—',
           `${a.action}${a.target ? ` (${a.target})` : ''}`,
-          a.estadoAnterior || a.estadoPosterior ? `${a.estadoAnterior || '—'} → ${a.estadoPosterior || '—'}` : '—',
-          a.reason || '—'
+          (a.estadoAnterior || a.estadoPosterior || a.antes || a.depois)
+            ? `${fmtState(a.estadoAnterior ?? a.antes)} → ${fmtState(a.estadoPosterior ?? a.depois)}`
+            : '—',
+          a.justificativa || a.reason || a.detail || '—'
         ])
       ));
     }
