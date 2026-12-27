@@ -980,6 +980,7 @@ function create(container, opts = {}) {
     const searchWrap = el('div', undefined, 'opy-gm-search-wrap');
     const searchInp = el('input', undefined, 'opy-gm-search');
     searchInp.type = 'search';
+    searchInp.setAttribute('form', 'opy-gm-detached');
     searchInp.placeholder = 'Buscar cidade, TI ou lat, lng…';
     searchInp.setAttribute('aria-label', 'Buscar cidade, Terra Indígena, estado ou coordenadas latitude e longitude');
     const resBox = el('div', undefined, 'opy-gm-search-res');
@@ -1060,11 +1061,18 @@ function create(container, opts = {}) {
       resBox.hidden = false;
     };
     searchInp.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && topHitAction) {
+      if (e.key === 'Enter') {
         e.preventDefault();
-        topHitAction();
-        searchInp.value = '';
-        closeRes();
+        e.stopPropagation();
+        const act = topHitAction || (() => {
+          const parsed = parseLatLngInput(searchInp.value);
+          return parsed ? () => dropFlagAt(parsed.lat, parsed.lng, 0.02) : null;
+        })();
+        if (act) {
+          act();
+          searchInp.value = '';
+          closeRes();
+        }
       }
     });
     searchInp.onblur = () => setTimeout(closeRes, 180);
@@ -1432,7 +1440,7 @@ function create(container, opts = {}) {
     // Relevos/Florestas/Parques (só atualiza quando visível -> 0 trabalho no zoom 1.0x!)
     if (showNature && z >= 1.6 && (!isPlanet() || brazilFrontVisibility() > 0.08)) {
       gNature.replaceChildren();
-      if (!ll) for (const n of BR_NATURE) {
+      for (const n of BR_NATURE) {
         if (z < n.minZ) continue;
         const [x, y, vis] = proj(n.lat, n.lng);
         if (isPlanet() && vis === false) continue;
@@ -1455,7 +1463,7 @@ function create(container, opts = {}) {
     // Cidades (só nos modos sem OSM!)
     if (!osmActive() && z >= 1.6 && (!isPlanet() || brazilFrontVisibility() > 0.08)) {
       gCities.replaceChildren();
-      if (!ll) for (const ct of BR_CITIES) {
+      for (const ct of BR_CITIES) {
         const [x, y, vis] = proj(ct.lat, ct.lng);
         if (isPlanet() && vis === false) continue;
         const grp = svgEl('g', { class: 'gm-pin-scaled gm-city', transform: `translate(${x.toFixed(1)},${y.toFixed(1)})` });
@@ -1705,7 +1713,8 @@ function create(container, opts = {}) {
     // 4. Vegetação e Árvores (compactos com mini foto de perfil do responsável no canto)
     gVeg.replaceChildren();
     for (const v of data.vegetacao || []) {
-      const [x, y] = proj(v.latitude, v.longitude);
+      const [x, y, vis] = proj(v.latitude, v.longitude);
+      if (isPlanet() && vis === false) continue;
       const grp = svgEl('g', { class: 'gm-pin-scaled gm-veg-pin gm-interactive', transform: `translate(${x.toFixed(1)},${y.toFixed(1)})` });
       const inner = svgEl('g', { class: 'gm-pin-inner' });
       inner.append(svgEl('circle', { r: 7.4, fill: v.tipo === 'arvore' ? '#15803d' : '#4d8b31', stroke: '#fff', 'stroke-width': 1.5 }));
@@ -1731,7 +1740,8 @@ function create(container, opts = {}) {
     // 5. Denúncias & Queimadas incandescentes (mini foto de perfil apenas quando NÃO anônima)
     gDenuncias.replaceChildren();
     for (const d of data.denuncias || []) {
-      const [x, y] = proj(d.latitude, d.longitude);
+      const [x, y, vis] = proj(d.latitude, d.longitude);
+      if (isPlanet() && vis === false) continue;
       const color = TIPO_COLORS[d.tipo] || '#ef4444';
       const emoji = d.tipoEmoji || TIPO_EMOJI[d.tipo] || '⚠';
       const isFire = d.tipo === 'queimada';
@@ -1865,7 +1875,7 @@ function create(container, opts = {}) {
     const start = { ...vb };
     const t0 = performance.now();
     const step = now => {
-      const p = Math.min(1, (now - t0) / duration);
+      const p = Math.max(0, Math.min(1, (now - t0) / duration));
       const ease = 1 - Math.pow(1 - p, 3);
       vb.x = start.x + (target.x - start.x) * ease;
       vb.y = start.y + (target.y - start.y) * ease;
@@ -1886,14 +1896,14 @@ function create(container, opts = {}) {
     if (dLng < -180) dLng += 360;
     const t0 = performance.now();
     const step = now => {
-      const p = Math.min(1, (now - t0) / duration);
+      const p = Math.max(0, Math.min(1, (now - t0) / duration));
       const ease = 1 - Math.pow(1 - p, 3);
       globe.lat0 = start.lat0 + (target.lat0 - start.lat0) * ease;
       let lng = start.lng0 + dLng * ease;
       if (lng > 180) lng -= 360;
       if (lng < -180) lng += 360;
       globe.lng0 = lng;
-      globe.r = start.r + (target.r - start.r) * ease;
+      globe.r = Math.max(GLOBE_R_MIN, start.r + (target.r - start.r) * ease);
       redrawAll(p < 1);
       if (p < 1) animRaf = requestAnimationFrame(step);
       else {
