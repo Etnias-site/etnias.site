@@ -32,6 +32,7 @@ let coletaSub = 'ponto';
 let adminSub = 'denuncias';
 let adminDenTab = 'pendente';
 let terraEditing = null; // null | 'new' | terraObj
+let deepLinkApplied = false;
 let povoEditing = null;  // null | 'new' | povoObj
 
 // Helpers de formatação e geo
@@ -471,6 +472,22 @@ function renderMapaTab(host) {
       }
     });
     mapApi.setData({ denuncias, terras, pontos, trilhas, vegetacao: vegs });
+    if (!deepLinkApplied) {
+      deepLinkApplied = true;
+      const sp = new URLSearchParams(location.search);
+      const dl = {
+        denuncia: sp.get('denuncia') || '',
+        terra: sp.get('terra') || '',
+        uf: sp.get('uf') || '',
+        municipio: sp.get('municipio') || '',
+        lat: sp.get('lat'),
+        lng: sp.get('lng'),
+        regiao: sp.get('regiao') || '',
+      };
+      if (dl.denuncia || dl.terra || (dl.uf && dl.municipio) || (dl.lat && dl.lng)) {
+        setTimeout(() => mapApi?.focusDeepLink?.(dl), 120);
+      }
+    }
   }
 
   const paintQuickFireForm = () => {
@@ -876,8 +893,15 @@ function renderDenunciarTab(host) {
   const msgWrap = el('div', undefined, 'gf-den-msg-wrap');
   const tDesc = Object.assign(el('textarea'), { rows: 2, maxLength: 5000, className: 'gf-den-msg', placeholder: '✏️ Escrever mensagem (Opcional)' });
   tDesc.setAttribute('aria-label', 'Escrever mensagem sobre a ocorrência');
-  const iCom = Object.assign(el('input'), { maxLength: 120, className: 'gf-den-com', placeholder: 'Se quiser, escreva o nome do povo ou aldeia' });
-  iCom.setAttribute('aria-label', 'Nome do povo ou aldeia');
+  const iCom = Object.assign(el('input'), { maxLength: 120, className: 'gf-den-com', placeholder: 'Se quiser, escreva o nome do povo, comunidade ou quilombo' });
+  iCom.setAttribute('aria-label', 'Nome do povo, comunidade ou aldeia');
+  let sOrgDen = null;
+  if (Array.isArray(data.organizacoes) && data.organizacoes.length) {
+    sOrgDen = el('select', undefined, 'gf-den-com');
+    sOrgDen.setAttribute('aria-label', 'Vincular a comunidade, quilombo ou organização');
+    sOrgDen.append(new Option('— Vincular a comunidade, quilombo ou associação (opcional) —', ''));
+    data.organizacoes.forEach(o => sOrgDen.append(new Option(`${o.nome}${o.uf ? ` (${o.uf})` : ''}`, o.id)));
+  }
 
   const extraDet = el('details', undefined, 'gf-den-extra');
   extraDet.append(el('summary', 'Mais detalhes (data da ocorrência e cosmovisão)'));
@@ -890,7 +914,7 @@ function renderDenunciarTab(host) {
   lCosmo.append(tCosmo);
   extraBody.append(lData, lCosmo);
   extraDet.append(extraBody);
-  msgWrap.append(tDesc, iCom, extraDet);
+  msgWrap.append(tDesc, iCom, ...(sOrgDen ? [sOrgDen] : []), extraDet);
 
   // Preview do áudio gravado
   const audioPrev = el('div', undefined, 'gf-den-audio-prev');
@@ -1085,6 +1109,7 @@ function renderDenunciarTab(host) {
       descricao: finalDesc,
       cosmovisao: tCosmo.value.trim(),
       comunidade: iCom.value.trim(),
+      ...(sOrgDen?.value ? { organizacaoId: sOrgDen.value } : {}),
       data_ocorrencia: iData.value,
       latitude: coord.lat,
       longitude: coord.lng,
