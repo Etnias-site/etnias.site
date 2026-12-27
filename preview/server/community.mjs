@@ -113,6 +113,7 @@ import {
   guardiaoPostLiberado,
   guardiaoMapTile
 } from './guardiao.mjs';
+import { biomasActions, biomasAction, biomasView } from './biomas.mjs';
 import {
   fotogravosActions,
   fotogravosUploadActions,
@@ -1110,7 +1111,7 @@ export default async function handler(req, res) {
         res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
         return res.end(file.buffer);
       }
-      if (['posts', 'search', 'profile', 'notifications', 'reactors', 'link', 'username_check', 'geo', 'stickers', 'extras', 'pages', 'page', 'blogs', 'blog', 'blog_article', 'my_blog', 'organization', 'sounds', 'community_meta', 'conexao', 'market_hub', 'events', 'event', 'my_agenda', 'jobs', 'job', 'jobs_portal', 'coletas', 'coleta', 'coleta_portal', 'guardiao', 'guardiao_admin', 'guardiao_vegetacao_comentarios', 'guardiao_denuncia', 'fotografos', 'my_payments', 'my_deliveries', 'seller_deliveries', 'payment', 'payment_methods'].includes(path.searchParams.get('view')) && path.pathname.replace(/\/$/, '') === '/api/community') {
+      if (['posts', 'search', 'profile', 'notifications', 'reactors', 'link', 'username_check', 'geo', 'stickers', 'extras', 'pages', 'page', 'blogs', 'blog', 'blog_article', 'my_blog', 'organization', 'sounds', 'community_meta', 'conexao', 'market_hub', 'events', 'event', 'my_agenda', 'jobs', 'job', 'jobs_portal', 'coletas', 'coleta', 'coleta_portal', 'guardiao', 'biomas', 'guardiao_admin', 'guardiao_vegetacao_comentarios', 'guardiao_denuncia', 'fotografos', 'my_payments', 'my_deliveries', 'seller_deliveries', 'payment', 'payment_methods'].includes(path.searchParams.get('view')) && path.pathname.replace(/\/$/, '') === '/api/community') {
         const view = path.searchParams.get('view');
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         if (view === 'username_check') { if (!usernameCheckAllowed(me.id)) fail(429, 'Muitas verificações. Aguarde um minuto.'); const acc = (state.accounts || []).find(a => a.id === me.id); return res.end(JSON.stringify({ ...usernameCheck(state, acc, path.searchParams.get('u')), ...usernameInfo(acc, state) })); }
@@ -1127,6 +1128,7 @@ export default async function handler(req, res) {
         if (view === 'coleta') return res.end(JSON.stringify(coletaDetailView(state, me, String(path.searchParams.get('id') || ''))));
         if (view === 'coleta_portal') return res.end(JSON.stringify(coletaPortalView(state, me)));
         if (view === 'guardiao') return res.end(JSON.stringify(applyCofrePagina(guardiaoView(state, account, process.env, path.searchParams), session, account)));
+        if (view === 'biomas') return res.end(JSON.stringify(biomasView(state, account, path.searchParams)));
         if (view === 'guardiao_vegetacao_comentarios') return res.end(JSON.stringify(guardiaoVegetacaoComentarios(state, account, path.searchParams)));
         if (view === 'guardiao_denuncia') {
           const det = guardiaoDenunciaDetalhe(state, account, path.searchParams);
@@ -1607,7 +1609,7 @@ export default async function handler(req, res) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       return res.end(JSON.stringify({ ok: true, ...result }));
     }
-    if (!chatActions.includes(body.action) && !extrasActions.includes(body.action) && !pageActions.includes(body.action) && !eventActions.includes(body.action) && !jobActions.includes(body.action) && !coletaActions.includes(body.action) && !guardiaoActions.includes(body.action) && !fotogravosActions.has(body.action) && !blogActions.includes(body.action) && !communityActions.includes(body.action) && !conexaoActions.includes(body.action) && !marketStoreActions.includes(body.action) && !callActions.includes(body.action) && !groupCallActions.includes(body.action) && !adminActions.includes(body.action) && !i18nActions.includes(body.action) && !pushActions.includes(body.action) && !liveActions.includes(body.action) && !accountActions.includes(body.action) && !planActions.includes(body.action) && !boostActions.includes(body.action) && !saberesActions.includes(body.action) && !marketActions.includes(body.action) && !filmeActions.includes(body.action) && !paymentActions.includes(body.action) && !paymentUserActions.includes(body.action) && !['announcement_dismiss', 'notifications_seen', 'notifications_read_one', 'notifications_dismiss', 'guardiao_vault_unlock', 'guardiao_vault_lock', 'password_change', 'publish', 'repost', 'react', 'comment', 'vote', 'save', 'delete', 'dm', 'join', 'follow', 'friend', 'friend_decline', 'profile_update', 'enroll_saber', 'like_music', 'module_submit', 'module_delete', 'etnia', 'iara_request', 'iara_cancel', 'story_create', 'story_delete', 'story_report', 'story_seen', 'story_react', 'story_reply', 'profile_media', 'comment_like', 'comment_delete', 'post_edit', 'post_report', 'availability_set', 'tupan_announce', 'turiawara_announce', 'turiawara_score_save'].includes(body.action)) fail(400, 'Ação desconhecida.');
+    if (!chatActions.includes(body.action) && !extrasActions.includes(body.action) && !pageActions.includes(body.action) && !eventActions.includes(body.action) && !jobActions.includes(body.action) && !coletaActions.includes(body.action) && !guardiaoActions.includes(body.action) && !biomasActions.includes(body.action) && !fotogravosActions.has(body.action) && !blogActions.includes(body.action) && !communityActions.includes(body.action) && !conexaoActions.includes(body.action) && !marketStoreActions.includes(body.action) && !callActions.includes(body.action) && !groupCallActions.includes(body.action) && !adminActions.includes(body.action) && !i18nActions.includes(body.action) && !pushActions.includes(body.action) && !liveActions.includes(body.action) && !accountActions.includes(body.action) && !planActions.includes(body.action) && !boostActions.includes(body.action) && !saberesActions.includes(body.action) && !marketActions.includes(body.action) && !filmeActions.includes(body.action) && !paymentActions.includes(body.action) && !paymentUserActions.includes(body.action) && !['announcement_dismiss', 'notifications_seen', 'notifications_read_one', 'notifications_dismiss', 'guardiao_vault_unlock', 'guardiao_vault_lock', 'password_change', 'publish', 'repost', 'react', 'comment', 'vote', 'save', 'delete', 'dm', 'join', 'follow', 'friend', 'friend_decline', 'profile_update', 'enroll_saber', 'like_music', 'module_submit', 'module_delete', 'etnia', 'iara_request', 'iara_cancel', 'story_create', 'story_delete', 'story_report', 'story_seen', 'story_react', 'story_reply', 'profile_media', 'comment_like', 'comment_delete', 'post_edit', 'post_report', 'availability_set', 'tupan_announce', 'turiawara_announce', 'turiawara_score_save'].includes(body.action)) fail(400, 'Ação desconhecida.');
     if (body.action === 'publish') {
       body.text = text(plainText(body.text || ''), 5000, false);
       if (!['public', 'friends', 'private'].includes(body.audience)) fail(400, 'Escolha quem pode ver a publicação.');
@@ -1776,7 +1778,7 @@ export default async function handler(req, res) {
     const rotateActions = ['contact_update'];
     const rotatedSession = rotateActions.includes(body.action) ? await createSession(signedIn.id, secret) : null;
     if (rotatedSession) stampSession(rotatedSession.session, req.headers['user-agent']);
-    let removedIds = [], filmeResult = null, saberResult = null, marketResult = null, marketStoreResult = null, callResult = null, gcallResult = null, chatResult = null, etniaRt = null, adminResult = null, pageResult = null, eventResult = null, jobResult = null, coletaResult = null, guardiaoResult = null, guardiaoAdminResult = null, fotogravosResult = null, blogResult = null, communityResult = null, conexaoResult = null, paymentResult = null, planResult = null, pushNotice = null, mentionNotice = null, liveResult = null, accountResult = null, boostResult = null, followResult = null, didRotateSession = false;
+    let removedIds = [], filmeResult = null, saberResult = null, marketResult = null, marketStoreResult = null, callResult = null, gcallResult = null, chatResult = null, etniaRt = null, adminResult = null, pageResult = null, eventResult = null, jobResult = null, coletaResult = null, guardiaoResult = null, guardiaoAdminResult = null, biomasResult = null, fotogravosResult = null, blogResult = null, communityResult = null, conexaoResult = null, paymentResult = null, planResult = null, pushNotice = null, mentionNotice = null, liveResult = null, accountResult = null, boostResult = null, followResult = null, didRotateSession = false;
     const idOf = key => /^id:/.test(key || '') ? key.slice(3) : null;
     const { data } = await transact(state => {
       removedIds = [];
@@ -1808,6 +1810,10 @@ export default async function handler(req, res) {
       if (eventActions.includes(body.action)) { eventResult = eventAction(state, currentAccount, body, upload); if (eventResult?.removedIds) removedIds.push(...eventResult.removedIds); return; }
       if (jobActions.includes(body.action)) { jobResult = jobAction(state, currentAccount, body, upload); if (jobResult?.removedIds) removedIds.push(...jobResult.removedIds); return; }
       if (coletaActions.includes(body.action)) { coletaResult = coletaAction(state, currentAccount, body, upload); if (coletaResult?.removedIds) removedIds.push(...coletaResult.removedIds); return; }
+      if (biomasActions.includes(body.action)) {
+        biomasResult = biomasAction(state, currentAccount, body);
+        return;
+      }
       if (guardiaoActions.includes(body.action)) {
         guardiaoResult = guardiaoAction(state, currentAccount, body, upload);
         if (guardiaoResult?.removedIds) removedIds.push(...guardiaoResult.removedIds);
@@ -2596,6 +2602,7 @@ export default async function handler(req, res) {
     if (eventResult && eventActions.includes(body.action)) return res.end(JSON.stringify({ ...snapshot(data, activeMe), ok: true, ...eventResult }));
     if (jobResult && jobActions.includes(body.action)) return res.end(JSON.stringify({ ...snapshot(data, activeMe), ok: true, ...jobResult }));
     if (coletaResult && coletaActions.includes(body.action)) return res.end(JSON.stringify({ ...snapshot(data, activeMe), ok: true, ...coletaResult }));
+    if (biomasResult && biomasActions.includes(body.action)) return res.end(JSON.stringify(biomasResult));
     if (guardiaoResult && guardiaoActions.includes(body.action)) {
       const { removedIds: _guardiaoRemoved, ...guardiaoPublic } = guardiaoResult;
       applyCofrePagina(guardiaoPublic.guardiao, session, data.accounts.find(a => a.id === activeMe.id));
