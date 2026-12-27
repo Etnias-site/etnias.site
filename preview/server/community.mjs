@@ -30,7 +30,7 @@ import { providerConfigured, eligibleForRecovery, contactOf, issueCode, checkCod
 import { whatsappAdminActions, handleWhatsAppAdminAction, sendWahaText, wahaConfigured } from './whatsapp.mjs';
 import { normalizePhone, validCountry, legacyPhoneToE164, COUNTRIES } from './phone.mjs';
 import { publicBrandingView, publicBrandingMediaIds } from './auth-branding.mjs';
-import { googleAuthConfig, startGoogleAuth, handleGoogleCallback } from './google-auth.mjs';
+import { emailConfirmed, googleAuthConfig, startGoogleAuth, handleGoogleCallback } from './google-auth.mjs';
 import { recordConsent, sensitiveChange, purgeAccount, dueForPurge, TERMS_VERSION } from './lgpd.mjs';
 
 import { chatActions, chatSnapshot, chatUnreadCount, chatAction, chatMedia, recordTypingEphemeral } from './chat.mjs';
@@ -1318,7 +1318,9 @@ export default async function handler(req, res) {
         const a = accountsOf(state).find(x => x.id === found.id); if (!a) return;
         outcome = checkCode(a, 'recover', body.code, secret);
         if (outcome !== 'ok') return;
+        if (!emailConfirmed(a)) delete a.googleSub; // como em recovery_confirm
         a.password = hashed; delete a.legacyPassword; delete a.mustChangePassword; delete a.tempPasswordExpiresAt; a.sessions = []; a.contactVerified = true; a.passwordChangedAt = Date.now();
+        if (contactOf(a)?.channel === 'email') a.emailVerifiedAt = Date.now();
       });
       if (outcome !== 'ok') fail(400, 'Código inválido ou vencido. Peça um código novo.');
       return res.end(JSON.stringify({ ok: true }));
@@ -1364,6 +1366,8 @@ export default async function handler(req, res) {
         delete acc.mustChangePassword;
         delete acc.tempPasswordExpiresAt;
         acc.sessions = [];
+        // Primeira prova deste e-mail: a ligação Google que a conta tinha pode ser de outra pessoa.
+        if (channel === 'email' && !emailConfirmed(acc)) delete acc.googleSub;
         // Confirma só o canal usado.
         if (channel === 'email') acc.emailVerifiedAt = Date.now();
         if (channel === 'whatsapp') acc.phoneVerifiedAt = Date.now();

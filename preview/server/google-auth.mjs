@@ -105,6 +105,9 @@ export function startGoogleAuth(req, res, { secret, env = process.env, now = Dat
   return redirect(res, authUrl.toString(), [cookie]);
 }
 
+// E-mail confirmado neste site. Não valem a importação do Etnias antigo nem a marca geral de quem confirmou o telefone.
+export const emailConfirmed = a => !!(a.emailVerifiedAt || (a.contactVerified && !a.phoneVerifiedAt));
+
 export async function handleGoogleCallback(req, res, {
   secret,
   transact,
@@ -190,9 +193,12 @@ export async function handleGoogleCallback(req, res, {
 
     if (account) {
       if (isSuspended(account, now)) { outcome = { kind: 'suspended' }; return; }
+      // Só se liga a uma conta cujo e-mail já foi confirmado; senão a tela explica como confirmar.
+      if (account.googleSub !== sub && !emailConfirmed(account)) { outcome = { kind: 'confirm' }; return; }
       account.googleSub = sub;
       if (!account.googleKey) account.googleKey = email;
-      account.emailVerifiedAt ||= now;
+      // A conta já ligada pode ter hoje outro e-mail, que o Google não confirmou.
+      if (account.googleKey.toLowerCase() === email) account.emailVerifiedAt ||= now;
       if (account.totp?.enabledAt || account.totp?.enabled) {
         outcome = { kind: 'twofa', accountId: account.id };
         return;
@@ -225,6 +231,7 @@ export async function handleGoogleCallback(req, res, {
   });
 
   if (outcome.kind === 'suspended') return redirect(res, '/entrar/?auth_error=conta_suspensa', [clearOauthCookie]);
+  if (outcome.kind === 'confirm') return redirect(res, '/entrar/?auth_error=google_confirme_email', [clearOauthCookie]);
   if (outcome.kind === 'limit') return redirect(res, '/entrar/?auth_error=limite_contas', [clearOauthCookie]);
   if (outcome.kind === 'twofa') {
     const challenge = createTwoFactorChallenge(outcome.accountId, secret, now);
@@ -240,7 +247,8 @@ export async function handleGoogleCallback(req, res, {
   stampSession(existingIssued.session, req.headers['user-agent'], now);
   await transact(state => {
     const acc = (state.accounts || []).find(a => a.id === outcome.accountId);
-    if (acc) addSession(acc, existingIssued.session);
+    // Uma recuperação de senha pode ter retirado a ligação entretanto.
+    if (acc?.googleSub === sub) addSession(acc, existingIssued.session);
   });
   return redirect(res, saved.next, [clearOauthCookie, cookieHeader(existingIssued.token)]);
 }
