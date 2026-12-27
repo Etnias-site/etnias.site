@@ -4,6 +4,7 @@ import { join, extname } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { roleOf } from './admin.mjs';
+import { activeTeamEntry, effectivePerms } from './rbac.mjs';
 import { publicReceivingMethodsView, getPaymentById } from './payments.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -105,6 +106,12 @@ export function isMainEtniasAdmin(state, account) {
 export function isFotogravosAdmin(state, account) {
   if (!account) return false;
   if (isMainEtniasAdmin(state, account)) return true;
+  const entry = activeTeamEntry(state, account);
+  if (entry && (entry.level === 'parceiro' || effectivePerms(state, account).fotografos_manage)) return true;
+  const orgMembers = state.organization?.members;
+  if (Array.isArray(orgMembers) && orgMembers.some(m => m.status === 'active' && m.accountId === account.id && m.orgAccessLevel === 'parceiro_fotografos')) {
+    return true;
+  }
   const f = ensureFotogravos(state);
   return f.adminUserIds.includes(account.id);
 }

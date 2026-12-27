@@ -104,7 +104,7 @@ async function load(forceFull = false) {
     }
     if (fRes.status === 'fulfilled' && fRes.value.ok && fRes.value.d?.isFotogravosAdmin) {
       fotografosOnly = true; translatorOnly = false; tab = 'fotografos';
-      data = { viewer: { name: '' }, role: 'fotografos', openAlerts: 0 };
+      data = { viewer: { name: fRes.value.d?.me?.name || '' }, role: 'parceiro', level: 'parceiro', openAlerts: 0 };
       render();
       return;
     }
