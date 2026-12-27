@@ -23,6 +23,25 @@ const el = (tag, text, cls) => {
 };
 
 const GEO = window.OPY_BR_GEO || null;
+const MUNI_CACHE = new Map();
+const MUNI_INFLIGHT = new Map();
+function fetchMunicipiosUf(uf) {
+  const key = String(uf || '').toUpperCase();
+  if (!key) return Promise.resolve([]);
+  if (MUNI_CACHE.has(key)) return Promise.resolve(MUNI_CACHE.get(key));
+  if (MUNI_INFLIGHT.has(key)) return MUNI_INFLIGHT.get(key);
+  const p = fetch(`/api/community?view=guardiao_municipios&uf=${encodeURIComponent(key)}`, { credentials: 'same-origin' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(j => {
+      const list = Array.isArray(j?.municipios) ? j.municipios : [];
+      if (list.length) MUNI_CACHE.set(key, list);
+      MUNI_INFLIGHT.delete(key);
+      return list;
+    })
+    .catch(() => { MUNI_INFLIGHT.delete(key); return []; });
+  MUNI_INFLIGHT.set(key, p);
+  return p;
+}
 const MIN_LNG = GEO?.bounds?.lngMin ?? -74.5;
 const MAX_LNG = GEO?.bounds?.lngMax ?? -32.0;
 const LAT_MAX = GEO?.bounds?.latMax ?? 6.2;
@@ -366,6 +385,8 @@ function create(container, opts = {}) {
   let showRivers = opts.showRivers !== false;
   let showNature = opts.showNature !== false;
   let showOsm = opts.showOsm !== false;
+  let showMunicipios = opts.showMunicipios === true;
+  let pinnedMuniUf = '';
 
   // Câmera plana (Web Mercator)
   let vb = { x: 0, y: 0, w: MAP_W, h: MAP_H };
@@ -395,7 +416,53 @@ function create(container, opts = {}) {
   let polygonPts = Array.isArray(opts.polygonPts) ? opts.polygonPts.slice() : [];
   let polygonColor = opts.polygonColor || '#22c55e';
   let polygonDashed = !!opts.polygonDashed;
+  let selectedVertexIdx = -1;
+  let dragVertex = null;
   let userGps = null;
+
+  function polygonAreaKm2(pts) {
+    if (!Array.isArray(pts) || pts.length < 3) return 0;
+    const avgLat = pts.reduce((s, p) => s + Number(p[0] || 0), 0) / pts.length;
+    const kx = 111.32 * Math.cos(avgLat * DEG);
+    const ky = 110.574;
+    let sum = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [la1, ln1] = pts[i];
+      const [la2, ln2] = pts[(i + 1) % pts.length];
+      sum += (ln1 * kx) * (la2 * ky) - (ln2 * kx) * (la1 * ky);
+    }
+    return Math.abs(sum) / 2;
+  }
+
+  function formatPolygonArea(pts) {
+    const km2 = polygonAreaKm2(pts);
+    if (!km2) return '';
+    const ha = km2 * 100;
+    const haStr = ha >= 10 ? Math.round(ha).toLocaleString('pt-BR') : ha.toFixed(1).replace('.', ',');
+    const kmStr = km2 >= 10 ? km2.toFixed(1).replace('.', ',') : km2.toFixed(2).replace('.', ',');
+    return `${haStr} ha (${kmStr} km²)`;
+  }
+
+  function scalePolygon(factor) {
+    if (polygonPts.length < 3 || !Number.isFinite(factor) || factor <= 0) return;
+    const cLat = polygonPts.reduce((s, p) => s + p[0], 0) / polygonPts.length;
+    const cLng = polygonPts.reduce((s, p) => s + p[1], 0) / polygonPts.length;
+    polygonPts = polygonPts.map(([la, ln]) => [
+      Math.max(-85, Math.min(85, cLat + (la - cLat) * factor)),
+      Math.max(-180, Math.min(180, cLng + (ln - cLng) * factor)),
+    ]);
+    drawAuthorLayer();
+    opts.onPolygonChange?.(polygonPts.slice());
+  }
+
+  function removeSelectedVertex() {
+    if (selectedVertexIdx < 0 || selectedVertexIdx >= polygonPts.length) return false;
+    polygonPts = polygonPts.filter((_, i) => i !== selectedVertexIdx);
+    selectedVertexIdx = -1;
+    drawAuthorLayer();
+    opts.onPolygonChange?.(polygonPts.slice());
+    return true;
+  }
 
   const isPlanet = () => theme === 'planeta';
   const activeMode = () => (quickPickCb ? 'pick' : baseMode);
@@ -538,6 +605,7 @@ function create(container, opts = {}) {
   const gStates = svgEl('g', { class: 'gm-layer-states' });
   const gOsmTiles = svgEl('g', { class: 'gm-layer-osm', 'clip-path': `url(#${uid}-br-clip)`, 'pointer-events': 'none' });
   const gBorders = svgEl('g', { class: 'gm-layer-borders' });
+  const gMunicipios = svgEl('g', { class: 'gm-layer-municipios' });
   const gUfLabels = svgEl('g', { class: 'gm-layer-uf-labels', 'pointer-events': 'none' });
   const gRivers = svgEl('g', { class: 'gm-layer-rivers' });
   const gNature = svgEl('g', { class: 'gm-layer-nature' });
@@ -552,7 +620,7 @@ function create(container, opts = {}) {
   const gAtmoTop = svgEl('g', { class: 'gm-layer-atmo-top', 'pointer-events': 'none' });
   const gCompass = svgEl('g', { class: 'gm-layer-compass' });
 
-  gStates.append(gOsmTiles, gBorders, gUfLabels);
+  gStates.append(gOsmTiles, gBorders, gMunicipios, gUfLabels);
   gWorld.append(gRelief, gGrid, gStates, gRivers, gNature, gCities, gTerras, gTrilhas, gPontos, gVeg, gDenuncias, gAuthor, gGps);
   svg.append(gBg, gWorld, gAtmoTop, gCompass);
 
@@ -873,6 +941,7 @@ function create(container, opts = {}) {
   jumpSel.setAttribute('aria-label', 'Ir para estado, território ou serra');
   const fillJump = () => {
     jumpSel.replaceChildren(new Option('Ir para…', ''));
+    jumpSel.append(new Option('🏝️ Ilha do Marajó · 16 municípios (PA)', 'marajo'));
     if (data.terras?.length) {
       const ogT = document.createElement('optgroup');
       ogT.label = 'Terras Indígenas';
@@ -891,7 +960,13 @@ function create(container, opts = {}) {
   jumpSel.onchange = () => {
     const val = jumpSel.value;
     if (!val) return;
-    if (val.startsWith('ti:')) {
+    if (val === 'marajo') {
+      showMunicipios = true;
+      muniBtn.setAttribute('aria-pressed', 'true');
+      pinnedMuniUf = 'PA';
+      flyTo(-1.05, -49.65, 0.16);
+      fetchMunicipiosUf('PA').then(() => drawMunicipios(true));
+    } else if (val.startsWith('ti:')) {
       const t = (data.terras || []).find(x => x.id === val.slice(3));
       if (t?.coordenadas?.length) { fitCoords(t.coordenadas, 2.0); openTerraPopup(t); }
     } else if (val.startsWith('nat:')) {
@@ -899,7 +974,11 @@ function create(container, opts = {}) {
       if (n) { flyTo(n.lat, n.lng, 0.14); openNaturePopup(n); }
     } else if (val.startsWith('uf:')) {
       const st = BR_STATES.find(x => x.uf === val.slice(3));
-      if (st) focusState(st);
+      if (st) {
+        pinnedMuniUf = st.uf;
+        focusState(st);
+        if (showMunicipios) fetchMunicipiosUf(st.uf).then(() => drawMunicipios(true));
+      }
     }
     jumpSel.value = '';
   };
@@ -915,7 +994,17 @@ function create(container, opts = {}) {
     redrawAll(false);
   };
 
-  topBar.append(styleSel, jumpSel, osmBtn);
+  const muniBtn = el('button', '🏛️ Municípios', 'opy-gm-chip');
+  muniBtn.type = 'button';
+  muniBtn.setAttribute('aria-pressed', String(showMunicipios));
+  muniBtn.title = 'Exibir demarcação oficial dos municípios (IBGE) ao aproximar nos estados';
+  muniBtn.onclick = () => {
+    showMunicipios = !showMunicipios;
+    muniBtn.setAttribute('aria-pressed', String(showMunicipios));
+    drawMunicipios(false);
+  };
+
+  topBar.append(styleSel, jumpSel, osmBtn, muniBtn);
 
   // Busca inteligente de local OU latitude/longitude em TODOS os mapas (Mapa Vivo, Denúncia, Coleta, Vegetação e Demarcação)
   const parseLatLngInput = raw => {
@@ -1015,6 +1104,19 @@ function create(container, opts = {}) {
             }
           });
         }
+      }
+      if (!ll && ('ilha do marajo marajó arquipelago'.includes(q) || q.includes('maraj'))) {
+        hits.push({
+          label: '🏝️ Ilha do Marajó · 16 municípios (PA)',
+          sub: 'Demarcação oficial IBGE · Pará',
+          run: () => {
+            showMunicipios = true;
+            muniBtn.setAttribute('aria-pressed', 'true');
+            pinnedMuniUf = 'PA';
+            flyTo(-1.05, -49.65, 0.16);
+            fetchMunicipiosUf('PA').then(() => drawMunicipios(true));
+          }
+        });
       }
       if (!ll) for (const st of BR_STATES) {
         if (`${st.uf} ${st.nome}`.toLowerCase().includes(q)) {
@@ -1130,16 +1232,24 @@ function create(container, opts = {}) {
     if (!fsOn) return;
     fsActs.replaceChildren();
     if (baseMode === 'polygon') {
-      fsStatus.textContent = `📐 ${polygonPts.length} vértice(s) (mín. 3) · Toque no mapa para demarcar`;
+      const areaTxt = formatPolygonArea(polygonPts);
+      fsStatus.textContent = `📐 ${polygonPts.length} vértice(s)${areaTxt ? ` · ${areaTxt}` : ''} · Arraste os pontos ou "+" para ajustar`;
       fsActs.append(
+        mkFsBtn('➖ -10%', '', () => scalePolygon(0.9)),
+        mkFsBtn('➕ +10%', '', () => scalePolygon(1.1)),
+        ...(selectedVertexIdx >= 0 && selectedVertexIdx < polygonPts.length
+          ? [mkFsBtn(`🗑 Remover #${selectedVertexIdx + 1}`, 'is-danger', () => removeSelectedVertex())]
+          : []),
         mkFsBtn('↩ Desfazer', '', () => {
           if (!polygonPts.length) return;
           polygonPts = polygonPts.slice(0, -1);
+          if (selectedVertexIdx >= polygonPts.length) selectedVertexIdx = -1;
           drawAuthorLayer();
           opts.onPolygonChange?.(polygonPts.slice());
         }),
         mkFsBtn('🧹 Limpar', 'is-danger', () => {
           polygonPts = [];
+          selectedVertexIdx = -1;
           drawAuthorLayer();
           opts.onPolygonChange?.([]);
         }),
@@ -1824,12 +1934,35 @@ function create(container, opts = {}) {
       } else if (polygonPts.length === 2) {
         gAuthor.append(svgEl('path', { d: buildLinePath(polygonPts), fill: 'none', stroke: polygonColor, 'stroke-width': 2.2, 'vector-effect': 'non-scaling-stroke' }));
       }
+      if (polygonPts.length >= 2) {
+        const edgeCount = polygonPts.length >= 3 ? polygonPts.length : 1;
+        for (let i = 0; i < edgeCount; i++) {
+          const [la1, ln1] = polygonPts[i];
+          const [la2, ln2] = polygonPts[(i + 1) % polygonPts.length];
+          const [mx, my] = proj((la1 + la2) / 2, (ln1 + ln2) / 2);
+          const mGrp = svgEl('g', { class: 'gm-pin-scaled', transform: `translate(${mx.toFixed(1)},${my.toFixed(1)})` });
+          const mIn = svgEl('g', { class: 'gm-pin-inner gm-poly-mid-hit gm-interactive', 'data-mid-idx': String(i) });
+          mIn.append(
+            svgEl('circle', { r: 11, fill: 'transparent' }),
+            svgEl('circle', { r: 3.7, fill: '#fff', 'fill-opacity': '0.92', stroke: polygonColor, 'stroke-width': 1.2, 'pointer-events': 'none' })
+          );
+          const plus = svgEl('text', { x: 0, y: 2.0, 'text-anchor': 'middle', fill: polygonColor, 'font-size': '6.2', 'font-weight': '900', 'pointer-events': 'none' });
+          plus.textContent = '+';
+          mIn.append(plus);
+          mGrp.append(mIn);
+          gAuthor.append(mGrp);
+        }
+      }
       polygonPts.forEach(([la, ln], i) => {
         const [x, y] = proj(la, ln);
+        const isSel = i === selectedVertexIdx;
         const grp = svgEl('g', { class: 'gm-pin-scaled', transform: `translate(${x.toFixed(1)},${y.toFixed(1)})` });
-        const inner = svgEl('g', { class: 'gm-pin-inner' });
-        inner.append(svgEl('circle', { r: 4.2, fill: polygonColor, stroke: '#fff', 'stroke-width': 1.3 }));
-        const t = svgEl('text', { x: 0, y: 2.1, 'text-anchor': 'middle', class: 'gm-vertex-txt', style: 'font-size:6.2px;font-weight:800' });
+        const inner = svgEl('g', { class: 'gm-pin-inner gm-poly-vtx-hit gm-interactive', 'data-vtx-idx': String(i) });
+        inner.append(
+          svgEl('circle', { r: 13, fill: 'transparent' }),
+          svgEl('circle', { r: isSel ? 6.0 : 4.8, fill: isSel ? '#f59e0b' : polygonColor, stroke: '#fff', 'stroke-width': isSel ? 2 : 1.4, 'pointer-events': 'none' })
+        );
+        const t = svgEl('text', { x: 0, y: 2.1, 'text-anchor': 'middle', class: 'gm-vertex-txt', 'font-size': '6.2', 'font-weight': '800', 'pointer-events': 'none' });
         t.textContent = String(i + 1);
         inner.append(t);
         grp.append(inner);
@@ -1853,18 +1986,110 @@ function create(container, opts = {}) {
     gGps.append(grp);
   }
 
+  function drawMunicipios(fast = false) {
+    gMunicipios.replaceChildren();
+    if (!showMunicipios) return;
+    const z = currentZoomX();
+    if (z < 2.0 && !pinnedMuniUf) return;
+    if (isPlanet() && brazilFrontVisibility() <= 0.08) return;
+
+    // Descobre quais UFs estão perto do centro atual da câmera
+    let cLat = globe.lat0, cLng = globe.lng0;
+    if (!isPlanet()) {
+      const ll = unprojectFlat(vb.x + vb.w / 2, vb.y + vb.h / 2);
+      cLat = ll.lat; cLng = ll.lng;
+    }
+    const targetUfs = new Set();
+    if (pinnedMuniUf) targetUfs.add(pinnedMuniUf);
+    if (z >= 2.0) {
+      const ranked = BR_STATES
+        .map(st => ({ uf: st.uf, d: Math.hypot((st.labelLL[0] - cLat), (st.labelLL[1] - cLng)) }))
+        .sort((a, b) => a.d - b.d);
+      for (const item of ranked.slice(0, z >= 4.5 ? 2 : 1)) {
+        if (item.d < 12) targetUfs.add(item.uf);
+      }
+    }
+    if (!targetUfs.size) return;
+
+    const canClick = activeMode() === 'view';
+    const showLbls = z >= 3.0;
+    for (const uf of targetUfs) {
+      const list = MUNI_CACHE.get(uf);
+      if (!list) {
+        if (!fast) fetchMunicipiosUf(uf).then(() => drawMunicipios(true));
+        continue;
+      }
+      for (const m of list) {
+        if (!m.rings?.length) continue;
+        const dStr = m.rings.map(r => buildRingPath(r)).filter(Boolean).join(' ');
+        if (!dStr) continue;
+        const isMarajo = !!m.marajo;
+        const p = svgEl('path', {
+          d: dStr,
+          class: `gm-muni-poly${isMarajo ? ' is-marajo' : ''}${canClick ? ' gm-interactive' : ''}`,
+          fill: isMarajo ? '#0ea5e9' : 'transparent',
+          'fill-opacity': isMarajo ? '0.13' : '0',
+          stroke: isMarajo ? '#0369a1' : '#0284c7',
+          'stroke-opacity': isMarajo ? '0.92' : '0.68',
+          'stroke-width': isMarajo ? '1.5' : '1.05',
+          ...(isMarajo ? {} : { 'stroke-dasharray': '4 2.5' }),
+          'vector-effect': 'non-scaling-stroke',
+          ...(canClick ? {} : { 'pointer-events': 'none' }),
+        });
+        if (canClick) {
+          p.addEventListener('pointerenter', () => {
+            if (window.matchMedia?.('(pointer:fine)')?.matches) {
+              hoverPill.textContent = `${isMarajo ? '🏝️ ' : '🏛️ '}${m.nome} (${m.uf})${isMarajo ? ' · Ilha do Marajó' : ''}`;
+              hoverPill.hidden = false;
+            }
+          });
+          p.addEventListener('pointerleave', () => { hoverPill.hidden = true; });
+          p.addEventListener('click', e => {
+            if (moved) return;
+            e.stopPropagation();
+            showPopup(m.center[0], m.center[1], body => {
+              body.append(
+                el('strong', `${isMarajo ? '🏝️ ' : '🏛️ '}${m.nome} · ${m.uf}`),
+                el('div', `${isMarajo ? 'Arquipélago do Marajó · ' : ''}Município IBGE ${m.id}`, 'gm-pop-sub')
+              );
+              const zb = el('button', '🔍 Aproximar município', 'preview-secondary cx-mini-btn');
+              zb.type = 'button';
+              zb.onclick = () => fitCoords(m.rings[0], 1.8);
+              body.append(zb);
+            });
+          });
+        }
+        gMunicipios.append(p);
+
+        if ((showLbls || (isMarajo && z >= 2.2)) && m.center) {
+          const [lx, ly, lvis] = proj(m.center[0], m.center[1]);
+          if (isPlanet() && lvis === false) continue;
+          const grp = svgEl('g', { class: 'gm-pin-scaled', transform: `translate(${lx.toFixed(1)},${ly.toFixed(1)})` });
+          const inner = svgEl('g', { class: 'gm-pin-inner' });
+          const t = svgEl('text', { x: 0, y: 2.5, 'text-anchor': 'middle', class: `gm-muni-lbl${isMarajo ? ' is-marajo' : ''}` });
+          t.textContent = m.nome;
+          inner.append(t);
+          grp.append(inner);
+          gMunicipios.append(grp);
+        }
+      }
+    }
+  }
+
   function redrawAll(fast = false) {
     if (isPlanet()) {
       svg.setAttribute('viewBox', `0 0 ${MAP_W} ${MAP_H}`);
       gWorld.setAttribute('clip-path', `url(#${uid}-globe-clip)`);
       globeClipCircle.setAttribute('r', globe.r.toFixed(1));
       drawBase(fast);
+      drawMunicipios(fast);
       drawData();
       updateScale();
       updateDynamicSizes();
     } else {
       gWorld.removeAttribute('clip-path');
       drawBase(false);
+      drawMunicipios(false);
       drawData();
       updateFlatViewBox();
     }
@@ -2174,6 +2399,35 @@ function create(container, opts = {}) {
   svg.addEventListener('pointerdown', e => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (animRaf) { cancelAnimationFrame(animRaf); animRaf = 0; }
+    if (baseMode === 'polygon' && pointers.size === 0 && !touchPinch) {
+      const vtxHit = e.target?.closest?.('[data-vtx-idx]');
+      if (vtxHit) {
+        const idx = Number(vtxHit.getAttribute('data-vtx-idx'));
+        if (Number.isInteger(idx) && idx >= 0 && idx < polygonPts.length) {
+          dragVertex = { idx, pointerId: e.pointerId, moved: false, startX: e.clientX, startY: e.clientY };
+          selectedVertexIdx = idx;
+          try { svg.setPointerCapture(e.pointerId); } catch {}
+          drawAuthorLayer();
+          return;
+        }
+      }
+      const midHit = e.target?.closest?.('[data-mid-idx]');
+      if (midHit) {
+        const midIdx = Number(midHit.getAttribute('data-mid-idx'));
+        if (Number.isInteger(midIdx) && midIdx >= 0 && midIdx < polygonPts.length) {
+          const [la1, ln1] = polygonPts[midIdx];
+          const [la2, ln2] = polygonPts[(midIdx + 1) % polygonPts.length];
+          const insIdx = midIdx + 1;
+          polygonPts = [...polygonPts.slice(0, insIdx), [(la1 + la2) / 2, (ln1 + ln2) / 2], ...polygonPts.slice(insIdx)];
+          dragVertex = { idx: insIdx, pointerId: e.pointerId, moved: true, startX: e.clientX, startY: e.clientY };
+          selectedVertexIdx = insIdx;
+          try { svg.setPointerCapture(e.pointerId); } catch {}
+          drawAuthorLayer();
+          opts.onPolygonChange?.(polygonPts.slice());
+          return;
+        }
+      }
+    }
     if (pointers.size >= 2) pointers.clear();
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -2192,6 +2446,17 @@ function create(container, opts = {}) {
   });
 
   svg.addEventListener('pointermove', e => {
+    if (dragVertex && e.pointerId === dragVertex.pointerId) {
+      if (Math.hypot(e.clientX - dragVertex.startX, e.clientY - dragVertex.startY) > 3) dragVertex.moved = true;
+      const ptSvg = clientToSvg(e.clientX, e.clientY);
+      const ll = unproj(ptSvg.x, ptSvg.y);
+      if (ll && polygonPts[dragVertex.idx]) {
+        polygonPts[dragVertex.idx] = [ll.lat, ll.lng];
+        coordOut.textContent = `Vértice #${dragVertex.idx + 1}: ${ll.lat.toFixed(4)}°, ${ll.lng.toFixed(4)}°`;
+        drawAuthorLayer();
+      }
+      return;
+    }
     if (e.pointerType === 'mouse' && pointers.size === 0) {
       const ptSvg = clientToSvg(e.clientX, e.clientY);
       const ll = unproj(ptSvg.x, ptSvg.y);
@@ -2267,6 +2532,14 @@ function create(container, opts = {}) {
   });
 
   const endPtr = e => {
+    if (dragVertex && e.pointerId === dragVertex.pointerId) {
+      const wasMoved = dragVertex.moved;
+      try { svg.releasePointerCapture(e.pointerId); } catch {}
+      dragVertex = null;
+      drawAuthorLayer();
+      if (wasMoved) opts.onPolygonChange?.(polygonPts.slice());
+      return;
+    }
     const wasClick = pointers.size === 1 && !moved && dragStart;
     pointers.delete(e.pointerId);
     if (pointers.size === 1) {
@@ -2372,12 +2645,18 @@ function create(container, opts = {}) {
     },
     setPolygon(pts, color, dashed) {
       polygonPts = Array.isArray(pts) ? pts.slice() : [];
+      if (selectedVertexIdx >= polygonPts.length) selectedVertexIdx = -1;
       if (color) polygonColor = color;
       if (dashed !== undefined) polygonDashed = !!dashed;
       drawAuthorLayer();
     },
-    undoPolygonPoint() { polygonPts = polygonPts.slice(0, -1); drawAuthorLayer(); opts.onPolygonChange?.(polygonPts.slice()); },
-    clearPolygon() { polygonPts = []; drawAuthorLayer(); opts.onPolygonChange?.([]); },
+    undoPolygonPoint() { polygonPts = polygonPts.slice(0, -1); if (selectedVertexIdx >= polygonPts.length) selectedVertexIdx = -1; drawAuthorLayer(); opts.onPolygonChange?.(polygonPts.slice()); },
+    clearPolygon() { polygonPts = []; selectedVertexIdx = -1; drawAuthorLayer(); opts.onPolygonChange?.([]); },
+    scalePolygon,
+    removeSelectedVertex,
+    getSelectedVertex: () => selectedVertexIdx,
+    getPolygonAreaKm2: () => polygonAreaKm2(polygonPts),
+    formatPolygonArea: () => formatPolygonArea(polygonPts),
     focusPoint(p) {
       if (!p || p.latitude == null || p.longitude == null) return;
       flyTo(Number(p.latitude), Number(p.longitude), 9);
