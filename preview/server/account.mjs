@@ -438,11 +438,14 @@ export function accountAction(state, account, body, currentSessionId, now = Date
       if (!contact) fail(400, 'Sua conta não tem e-mail nem celular. Adicione um primeiro.');
       if (!providerConfigured()) fail(503, 'O envio de códigos ainda não está ativo neste servidor. Fale com a equipe do Etnias.');
       if (now - (account.codes?.verify?.sentAt || 0) < 60e3) fail(429, 'Espere um minuto para pedir outro código.');
+      if (tooMany('cvreq:' + account.id, 8, 3600e3, now)) fail(429, 'Você já pediu vários códigos. Tente de novo daqui a uma hora.');
+      note('cvreq:' + account.id, 3600e3, now);
       return { deliver: { ...contact, code: issueCode(account, 'verify', process.env.OPY_SESSION_SECRET, now), purpose: 'verify' } };
     }
     case 'contact_verify_confirm': {
+      // A recusa volta como resultado, para a contagem de tentativas ser gravada; quem chama responde com o erro.
       const outcome = checkCode(account, 'verify', body.code, process.env.OPY_SESSION_SECRET, now);
-      if (outcome !== 'ok') fail(400, 'Código inválido ou vencido. Peça um código novo.');
+      if (outcome !== 'ok') return { refused: 'Código inválido ou vencido. Peça um código novo.' };
       account.contactVerified = true;
       return {};
     }

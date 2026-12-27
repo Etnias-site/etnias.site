@@ -10,6 +10,8 @@ export const CODE_MINUTES = 15;
 export const MAX_ATTEMPTS = 5;
 const OTP_TTL_MS = 10 * 60 * 1000;
 const COOLDOWN_MS = 60 * 1000;
+// Um só texto para toda recusa de código.
+const CODE_REFUSED = 'Código inválido ou expirado. Confira os 6 dígitos. Depois de 5 erros, peça um código novo.';
 
 function fail(status, message) {
   throw Object.assign(new Error(message), { status });
@@ -130,25 +132,29 @@ function isContactEligible(account, channel, env = process.env) {
   return channel === 'email' ? !!account.googleKey : !!legacyPhoneToE164(account.phone);
 }
 
-export function issueRecoveryCode(state, { channel, target, country = 'BR', accountId = '', env = process.env, now = Date.now() }) {
-  const channels = recoveryChannelsStatus(env);
-  if (!channels[channel]) {
+// Confere só o canal e o formato do contato.
+export function recoveryTarget({ channel, target, country = 'BR', env = process.env }) {
+  if (!recoveryChannelsStatus(env)[channel]) {
     const label = channel === 'email' ? 'e-mail (Brevo)' : 'WhatsApp (Meta Cloud API)';
     fail(503, `O envio automático por ${label} ainda não está configurado neste servidor. Solicite uma senha provisória à equipe do Etnias.`);
   }
-  const normalized = normalizeRecoveryTarget(channel, target, country);
+  return normalizeRecoveryTarget(channel, target, country);
+}
+
+export function issueRecoveryCode(state, { channel, target, country = 'BR', accountId = '', env = process.env, now = Date.now() }) {
+  const normalized = recoveryTarget({ channel, target, country, env });
+  const account = findAccountByTarget(state, channel, normalized, accountId);
+  const eligible = !!account && isContactEligible(account, channel, env);
+  // A espera confere-se antes de alterar o estado: um erro depois de uma alteração faz recarregar o banco inteiro.
+  const existing = eligible ? state.recoveryCodes?.[account.id] : null;
+  if (existing && now - existing.createdAt < COOLDOWN_MS) {
+    fail(429, 'Aguarde 1 minuto antes de solicitar outro código.');
+  }
   state.recoveryCodes ||= {};
   for (const [id, entry] of Object.entries(state.recoveryCodes)) {
     if (!entry || entry.expiresAt <= now) delete state.recoveryCodes[id];
   }
-  const account = findAccountByTarget(state, channel, normalized, accountId);
-  if (!account || !isContactEligible(account, channel, env)) {
-    return { normalized, deliver: null };
-  }
-  const existing = state.recoveryCodes[account.id];
-  if (existing && now - existing.createdAt < COOLDOWN_MS) {
-    fail(429, 'Aguarde 1 minuto antes de solicitar outro código.');
-  }
+  if (!eligible) return { normalized, deliver: null };
   const code = newCode();
   const salt = randomBytes(16).toString('hex');
   state.recoveryCodes[account.id] = {
@@ -171,24 +177,14 @@ export function verifyAndConsumeRecoveryCode(state, { channel, target, country =
   const normalized = normalizeRecoveryTarget(channel, target, country);
   const cleanCode = String(code || '').replace(/\s+/g, '');
   if (!/^\d{6}$/.test(cleanCode)) fail(400, 'Informe o código numérico de 6 dígitos.');
-  state.recoveryCodes ||= {};
   const account = findAccountByTarget(state, channel, normalized, accountId);
-  const entry = account ? state.recoveryCodes[account.id] : null;
-  if (!account || !entry || entry.used || entry.channel !== channel || entry.target !== normalized) {
-    fail(400, 'Código inválido ou expirado. Solicite um novo código.');
-  }
-  if (entry.expiresAt <= now) {
-    delete state.recoveryCodes[account.id];
-    fail(400, 'Este código expirou. Solicite um novo código.');
-  }
-  if (entry.attempts >= MAX_ATTEMPTS) {
-    delete state.recoveryCodes[account.id];
-    fail(429, 'Limite de tentativas atingido para este código. Solicite um novo código.');
-  }
+  const entry = account ? state.recoveryCodes?.[account.id] : null;
+  // O código travado fica guardado até vencer, e com ele a espera de 1 minuto para pedir outro.
+  const open = !!entry && !entry.used && entry.channel === channel && entry.target === normalized && entry.expiresAt > now && entry.attempts < MAX_ATTEMPTS;
+  if (!open) fail(400, CODE_REFUSED);
   if (!verifyOtp(cleanCode, entry.salt, entry.hash)) {
     entry.attempts += 1;
-    if (entry.attempts >= MAX_ATTEMPTS) delete state.recoveryCodes[account.id];
-    fail(400, 'Código incorreto. Confira os 6 dígitos e tente novamente.');
+    fail(400, CODE_REFUSED);
   }
   entry.used = true;
   delete state.recoveryCodes[account.id];

@@ -3116,7 +3116,8 @@ function bindWelcome(){
  }
  if(rec){
   const forgot=$('#welcome-forgot-btn'),back=$('#rec-back-btn'),sendBtn=$('#rec-send-btn'),step2=$('#rec-step2'),emWrap=$('#rec-email-wrap'),waWrap=$('#rec-wa-wrap'),note=$('#rec-channel-note'),st=$('#rec-status');
-  const getCh=()=>rec.querySelector('input[name=recChannel]:checked')?.value||'email';
+  const getCh=()=>rec.querySelector('input[name=recChannel]:checked')?.value||'email',campo=()=>$(getCh()==='email'?'#rec-email':'#rec-phone');
+  const pede=(action,mais)=>api({action,channel:getCh(),target:campo().value.trim(),country:$('#rec-country')?.value||'BR',...mais});
   function syncRecChannel(){
    const ch=getCh();
    emWrap.hidden=ch!=='email';waWrap.hidden=ch!=='whatsapp';
@@ -3126,7 +3127,7 @@ function bindWelcome(){
     // P1-2 (UTAC UX-FIX, reposto no merge 038.1a): o aviso leva os canais REAIS da equipe, definidos em
     // <meta name="opy-support" content="mailto:…|https://wa.me/…"> (page.php). Um ou mais, separados por «|»;
     // sem meta válida cai no texto de sempre, nunca fica sem destino.
-    note.textContent=(ch==='email'?'O envio automático por e-mail ainda não está configurado neste servidor. Solicite uma senha provisória à equipe do Etnias.':'O envio automático por WhatsApp ainda não está configurado neste servidor. Solicite uma senha provisória à equipe do Etnias.')+' ';
+    note.textContent='O envio automático por '+(ch==='email'?'e-mail':'WhatsApp')+' ainda não está configurado neste servidor. Solicite uma senha provisória à equipe do Etnias. ';
     const canais=(document.querySelector('meta[name="opy-support"]')?.content||'').split('|').map(v=>v.trim())
       .filter(v=>/^(mailto:|tel:|https:\/\/wa\.me\/)/i.test(v));
     const rotulo=v=>/^mailto:/i.test(v)?'Fale com a equipe por e-mail':/^tel:/i.test(v)?'Ligue para a equipe':'Fale com a equipe pelo WhatsApp';
@@ -3144,25 +3145,28 @@ function bindWelcome(){
    }else note.hidden=true;
   }
   rec.querySelectorAll('input[name=recChannel]').forEach(r=>r.addEventListener('change',syncRecChannel));
-  forgot?.addEventListener('click',()=>{show('recovery');step2.hidden=true;st.hidden=true;syncRecChannel();(getCh()==='email'?$('#rec-email'):$('#rec-phone'))?.focus();});
+  forgot?.addEventListener('click',()=>{show('recovery');if(Date.now()>=ate){step2.hidden=true;st.hidden=true;syncRecChannel();}campo()?.focus();});
   back?.addEventListener('click',()=>show('login'));
+  // 1 minuto entre pedidos, como no servidor; corrigir o contato libera o botão.
+  let ate=0,pedido='',relogio=0;
+  const tique=()=>{const s=Math.ceil((ate-Date.now())/1e3);if(s>0)sendBtn.textContent='Pedir outro código em '+s+' s';else{clearInterval(relogio);sendBtn.disabled=false;syncRecChannel();}};
+  rec.addEventListener('input',e=>{if(e.target===campo()&&getCh()===pedido)ate=0;});
   sendBtn?.addEventListener('click',async()=>{
-   const ch=getCh();const target=ch==='email'?$('#rec-email').value.trim():$('#rec-phone').value.trim();
+   const ch=getCh();
    $('#welcome-error').hidden=true;st.hidden=true;sendBtn.disabled=true;
    try{
-    const r=await api({action:'recovery_request',channel:ch,target,country:$('#rec-country')?.value||'BR'});
-    st.textContent=r.message||'Código enviado.';st.hidden=false;step2.hidden=false;$('#rec-code')?.focus();
-   }catch(err){showWelcomeError(err.message);}
-   finally{sendBtn.disabled=false;}
+    st.textContent=(await pede('recovery_request')).message;st.hidden=false;step2.hidden=false;$('#rec-code')?.focus();
+    pedido=ch;ate=Date.now()+60e3;tique();relogio=setInterval(tique,1e3);
+   }catch(err){showWelcomeError(err.message);sendBtn.disabled=false;}
   });
   rec.onsubmit=async e=>{
-   e.preventDefault();const ch=getCh();const target=ch==='email'?$('#rec-email').value.trim():$('#rec-phone').value.trim();
+   e.preventDefault();
    const p1=$('#rec-new-pw').value,p2=$('#rec-new-pw2').value;
    if(p1!==p2){showWelcomeError('As duas senhas precisam ser iguais.');return;}
    const cb=$('#rec-confirm-btn');cb.disabled=true;$('#welcome-error').hidden=true;
    try{
-    const r=await api({action:'recovery_confirm',channel:ch,target,country:$('#rec-country')?.value||'BR',code:$('#rec-code').value.trim(),newPassword:p1});
-    show('login');toast(r.message||'Senha redefinida. Agora entre com sua nova senha.');
+    const r=await pede('recovery_confirm',{code:$('#rec-code').value.trim(),newPassword:p1});
+    step2.hidden=st.hidden=true;show('login');toast(r.message);
    }catch(err){showWelcomeError(err.message);}
    finally{cb.disabled=false;}
   };
