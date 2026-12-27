@@ -55,6 +55,7 @@ function render(host, ctx = {}) {
   const go = ctx.go || (() => {});
   const terras = ctx.data?.terras || [];
   const povos = ctx.data?.povos || [];
+  const organizacoes = ctx.data?.organizacoes || [];
 
   const wrap = el('div', undefined, 'bio-wrap');
   const head = el('div', undefined, 'bio-head');
@@ -168,7 +169,7 @@ function render(host, ctx = {}) {
     body.append(content);
 
     if (subTab === 'registrar') {
-      paintForm(content, d, terras, povos, toast, reload);
+      paintForm(content, d, terras, povos, organizacoes, toast, reload);
       return;
     }
 
@@ -319,7 +320,7 @@ function buildSpeciesCard(esp, d, toast, reload) {
   return card;
 }
 
-function paintForm(host, d, terras, povos, toast, reload) {
+function paintForm(host, d, terras, povos, organizacoes, toast, reload) {
   let picked = null;
   const form = el('form', undefined, 'bio-form');
   form.append(el('h4', '➕ Catalogar Espécie no Inventário BIOMAS'));
@@ -362,7 +363,12 @@ function paintForm(host, d, terras, povos, toast, reload) {
   terras.forEach(t => sTerra.append(new Option(t.nome, t.id)));
   lTerra.append(sTerra);
 
-  g1.append(lReino, lNome, lCient, lBioma, lCons, lDiag, lUf, lTerra);
+  const lOrg = el('label', 'Comunidade / Quilombo / Organização (opcional)');
+  const sOrg = el('select'); sOrg.append(new Option('— Nenhuma —', ''));
+  (organizacoes || []).forEach(o => sOrg.append(new Option(`${o.nome}${o.uf ? ` (${o.uf})` : ''}`, o.id)));
+  lOrg.append(sOrg);
+
+  g1.append(lReino, lNome, lCient, lBioma, lCons, lDiag, lUf, lTerra, lOrg);
 
   const lHab = el('label', 'Habitat / características ambientais');
   const iHab = el('textarea'); iHab.rows = 2; iHab.maxLength = 280; iHab.placeholder = 'Descreva o ambiente, alimentação, frutos ou importância ecológica…';
@@ -591,6 +597,7 @@ function paintForm(host, d, terras, povos, toast, reload) {
         diagnostico: sDiag.value,
         uf: iUf.value.trim().toUpperCase(),
         terraId: sTerra.value,
+        ...(sOrg.value ? { organizacaoId: sOrg.value } : {}),
         habitat: iHab.value.trim(),
         fonte: iFonte.value.trim(),
         conhecimentoTradicionalProtegido: tradChk.checked,
