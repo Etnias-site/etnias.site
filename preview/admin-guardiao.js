@@ -730,7 +730,8 @@
 
       let polyMap = null;
       const syncInfo = () => {
-        polyInfo.textContent = `Polígono atual: ${coords.length} vértice(s) (mínimo 3). Clique no mapa ou abra em tela cheia para demarcar.`;
+        const areaTxt = polyMap?.formatPolygonArea?.() || '';
+        polyInfo.textContent = `Polígono atual: ${coords.length} vértice(s)${areaTxt ? ` · ${areaTxt}` : ''} (mínimo 3). Arraste qualquer ponto numerado ou o "+" na borda para ajustar o tamanho exato.`;
       };
       sSt.onchange = () => {
         const dm = DEMARC_META[sSt.value] || DEMARC_META.demarcada;
@@ -738,7 +739,12 @@
       };
       polyBar.append(
         btn('⛶ Tela cheia para demarcar', () => polyMap?.toggleFullscreen?.(), 'is-primary'),
-        btn('Desfazer último vértice', () => {
+        btn('➖ Menor (-10%)', () => polyMap?.scalePolygon?.(0.9)),
+        btn('➕ Maior (+10%)', () => polyMap?.scalePolygon?.(1.1)),
+        btn('🗑 Remover ponto', () => {
+          if (!polyMap?.removeSelectedVertex?.()) toast('Toque primeiro em um ponto numerado no mapa para removê-lo.', true);
+        }),
+        btn('↩ Desfazer último', () => {
           if (polyMap) polyMap.undoPolygonPoint();
           else if (coords.length) { coords.pop(); syncInfo(); }
         }),
@@ -766,6 +772,7 @@
         });
         polyMap.setData({ terras: (ga.allTerras || terras).filter(t => t.id !== cur.id) });
         if (coords.length >= 3) polyMap.fitCoords(coords, 1.8);
+        syncInfo();
       }, 0);
 
       const submitBtn = el('button', cur.id ? 'Salvar alterações do Território' : 'Salvar Demarcação Territorial', 'adm-btn is-primary');
