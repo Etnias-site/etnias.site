@@ -3,7 +3,7 @@ import { capAdminLog } from './caps.mjs';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadavg, totalmem, freemem, cpus } from 'node:os';
-import { ownMediaIds, orphanMediaIds } from './post-media.mjs';
+import { ownMediaIds, retirarPublicacao } from './post-media.mjs';
 import { hashPassword } from './session.mjs';
 import { decidePlanRequest, decideVerification, adminQueues, plansOpen, testPayments, planAdminActions, adminPlansView, adminPlansAction } from './planos.mjs';
 import { decideBoost, boostQueue } from './impulsos.mjs';
@@ -497,9 +497,8 @@ export function adminAction(state, actor, body, env = process.env, now = Date.no
   if (body.action === 'admin_remove_post') {
     const post = (state.posts || []).find(p => p.id === body.postId); if (!post) fail(404, 'Publicação não encontrada.');
     if (!reason) fail(400, 'Informe o motivo da remoção. Ele fica no registro de transparência.');
-    state.posts = state.posts.filter(p => p.id !== post.id);
+    const removedIds = retirarPublicacao(state, post);
     log(state, actor, 'Publicação removida', post.author, reason);
-    const removedIds = orphanMediaIds(post, state.posts);
     return { removedIds };
   }
   const target = accountByKey(state, body.userKey);
