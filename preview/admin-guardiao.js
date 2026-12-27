@@ -508,7 +508,7 @@
       const lFunc = el('label', 'Função *');
       const sFunc = el('select');
       if (isGeneral) sFunc.append(new Option('Liderança territorial', 'lideranca'));
-      sFunc.append(new Option('Moderador territorial', 'moderador'));
+      sFunc.append(new Option('Agente territorial (demarcação e moderação do povo)', 'moderador'));
       sFunc.value = isGeneral ? (cur.funcao || 'lideranca') : 'moderador';
       lFunc.append(sFunc);
 
@@ -647,7 +647,7 @@
             }
             return [
               el('strong', `${m.nomeCompleto}${m.username ? ` (@${m.username})` : ''}`),
-              m.funcao === 'lideranca' ? 'Liderança territorial' : 'Moderador territorial',
+              m.funcao === 'lideranca' ? 'Liderança territorial' : 'Agente territorial',
               m.povoNome || '—',
               tNames,
               pill(sm.label, sm.cls),
@@ -755,7 +755,7 @@
         const dm = DEMARC_META[sSt.value] || DEMARC_META.demarcada;
         polyMap = window.OpyGeoMap.create(mapEl, {
           mode: 'polygon',
-          theme: 'relevo',
+          theme: 'planeta',
           polygonPts: coords,
           polygonColor: dm.color,
           polygonDashed: dm.dashed,
