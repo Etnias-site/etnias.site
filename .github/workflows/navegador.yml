@@ -1,0 +1,53 @@
+# UTAC 063: testes num navegador real (tests/opy/navegador-*.cjs). Por agora só avisa; passa a obrigatório depois de 10 corridas sem falha falsa.
+# Corre em todos os PRs e decide cá dentro se há o que testar, pela mesma razão do performance.yml: um check obrigatório com filtro `paths` ficava à espera para sempre.
+name: navegador
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: navegador-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  navegador:
+    name: navegador
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Há o que testar?
+        id: filtro
+        run: |
+          set -euo pipefail
+          mudou="$(git diff --name-only HEAD^1 HEAD -- preview public_html/assets/opy scripts/opy-preview-server.mjs scripts/export-opy-preview.php tests/opy/helpers-server.mjs tests/opy/helpers-navegador.cjs ':(glob)tests/opy/navegador-*.cjs' .github/workflows/navegador.yml)"
+          if [ -n "$mudou" ]; then echo 'correr=sim' >> "$GITHUB_OUTPUT"; else echo 'Nada que o navegador carregue mudou: sem teste.' >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/setup-node@v4
+        if: steps.filtro.outputs.correr == 'sim'
+        with:
+          node-version: 22
+      - uses: shivammathur/setup-php@v2
+        if: steps.filtro.outputs.correr == 'sim'
+        with:
+          php-version: '8.2'
+      - name: Preparar o site e o navegador
+        if: steps.filtro.outputs.correr == 'sim'
+        run: |
+          set -euo pipefail
+          php scripts/export-opy-preview.php
+          npm --prefix preview ci --omit=dev --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/pw" --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+      - name: Testar no Chrome
+        if: steps.filtro.outputs.correr == 'sim'
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/pw/node_modules/playwright-core
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node --test tests/opy/navegador-*.cjs
