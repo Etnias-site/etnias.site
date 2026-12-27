@@ -2617,6 +2617,10 @@ function renderCuradoriaTab(host) {
       let curStatus = init?.status_demarcacao || 'demarcada';
 
       const ptsInfo = el('span', `${pts.length} vértice(s) no polígono`, 'gf-coord-pill');
+      const syncPtsInfo = () => {
+        const areaTxt = polyMap?.formatPolygonArea?.() || '';
+        ptsInfo.textContent = `${pts.length} vértice(s)${areaTxt ? ` · ${areaTxt}` : ''}`;
+      };
       const mapBox = el('div', undefined, 'gf-picker-stage');
       let polyMap = null;
       if (window.OpyGeoMap) {
@@ -2625,19 +2629,30 @@ function renderCuradoriaTab(host) {
           polygonPts: pts,
           polygonColor: stColor(curStatus),
           polygonDashed: curStatus === 'nao_demarcada',
-          onPolygonChange: next => { pts = next; ptsInfo.textContent = `${pts.length} vértice(s) no polígono`; }
+          onPolygonChange: next => { pts = next; syncPtsInfo(); }
         });
         polyMap.setData({ terras: (data.terras || []).filter(t => t.id !== init?.id) });
         if (pts.length >= 3) polyMap.fitCoords(pts, 1.8);
+        syncPtsInfo();
       }
 
       const mapActs = el('div', undefined, 'gf-inline-tools');
       mapActs.append(
         ptsInfo,
-        btn('↩ Desfazer ponto', () => polyMap?.undoPolygonPoint(), 'preview-secondary cx-mini-btn'),
+        btn('➖ -10%', () => polyMap?.scalePolygon?.(0.9), 'preview-secondary cx-mini-btn'),
+        btn('➕ +10%', () => polyMap?.scalePolygon?.(1.1), 'preview-secondary cx-mini-btn'),
+        btn('🗑 Remover ponto', () => {
+          if (!polyMap?.removeSelectedVertex?.()) toast('Toque primeiro em um ponto numerado no mapa para removê-lo.', true);
+        }, 'preview-secondary cx-mini-btn'),
+        btn('↩ Desfazer', () => polyMap?.undoPolygonPoint(), 'preview-secondary cx-mini-btn'),
         btn('Limpar', () => polyMap?.clearPolygon(), 'preview-secondary cx-mini-btn')
       );
-      mapSide.append(el('h3', init ? `Desenhar limites · ${init.nome}` : 'Nova Demarcação Territorial — clique no mapa para traçar o polígono'), mapActs, mapBox);
+      mapSide.append(
+        el('h3', init ? `Editar limites · ${init.nome}` : 'Nova Demarcação Territorial'),
+        el('p', 'Arraste qualquer ponto numerado para ajustar o tamanho exato, toque no "+" na borda para adicionar curva ou clique no mapa para novo vértice.', 'gf-meta'),
+        mapActs,
+        mapBox
+      );
 
       const iNome = Object.assign(el('input'), { required: true, maxLength: 140, value: init?.nome || '', placeholder: 'Ex.: TI Yanomami' });
       const sPovo = el('select');

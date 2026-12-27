@@ -23,6 +23,7 @@ const saveMedia = async (id, bytes, type) => {
   if (/^video\//.test(outType)) scheduleTranscode(id, { readMedia, saveMedia: storeSaveMedia });
 };
 import { answerEtnia } from './etnia.mjs';
+import { guardiaoMunicipiosView } from './municipios.mjs';
 import { createIaraTicket, cancelIaraTicket, iaraTickets } from './iara.mjs';
 import { createSession, renewSession, SESSION_DAYS, verifySession, sessionCookie, sessionAccount, addSession, hashPassword, checkPassword, hashPasswordAsync, checkPasswordAsync, needsRehash } from './session.mjs';
 import { tooMany, note, clear, clientIp } from './throttle.mjs';
@@ -1111,7 +1112,7 @@ export default async function handler(req, res) {
         res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
         return res.end(file.buffer);
       }
-      if (['posts', 'search', 'profile', 'notifications', 'reactors', 'link', 'username_check', 'geo', 'stickers', 'extras', 'pages', 'page', 'blogs', 'blog', 'blog_article', 'my_blog', 'organization', 'sounds', 'community_meta', 'conexao', 'market_hub', 'events', 'event', 'my_agenda', 'jobs', 'job', 'jobs_portal', 'coletas', 'coleta', 'coleta_portal', 'guardiao', 'biomas', 'guardiao_admin', 'guardiao_vegetacao_comentarios', 'guardiao_denuncia', 'fotografos', 'my_payments', 'my_deliveries', 'seller_deliveries', 'payment', 'payment_methods'].includes(path.searchParams.get('view')) && path.pathname.replace(/\/$/, '') === '/api/community') {
+      if (['posts', 'search', 'profile', 'notifications', 'reactors', 'link', 'username_check', 'geo', 'stickers', 'extras', 'pages', 'page', 'blogs', 'blog', 'blog_article', 'my_blog', 'organization', 'sounds', 'community_meta', 'conexao', 'market_hub', 'events', 'event', 'my_agenda', 'jobs', 'job', 'jobs_portal', 'coletas', 'coleta', 'coleta_portal', 'guardiao', 'biomas', 'guardiao_municipios', 'guardiao_admin', 'guardiao_vegetacao_comentarios', 'guardiao_denuncia', 'fotografos', 'my_payments', 'my_deliveries', 'seller_deliveries', 'payment', 'payment_methods'].includes(path.searchParams.get('view')) && path.pathname.replace(/\/$/, '') === '/api/community') {
         const view = path.searchParams.get('view');
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         if (view === 'username_check') { if (!usernameCheckAllowed(me.id)) fail(429, 'Muitas verificações. Aguarde um minuto.'); const acc = (state.accounts || []).find(a => a.id === me.id); return res.end(JSON.stringify({ ...usernameCheck(state, acc, path.searchParams.get('u')), ...usernameInfo(acc, state) })); }
@@ -1129,6 +1130,7 @@ export default async function handler(req, res) {
         if (view === 'coleta_portal') return res.end(JSON.stringify(coletaPortalView(state, me)));
         if (view === 'guardiao') return res.end(JSON.stringify(applyCofrePagina(guardiaoView(state, account, process.env, path.searchParams), session, account)));
         if (view === 'biomas') return res.end(JSON.stringify(biomasView(state, account, path.searchParams)));
+        if (view === 'guardiao_municipios') return res.end(JSON.stringify(await guardiaoMunicipiosView(path.searchParams.get('uf'))));
         if (view === 'guardiao_vegetacao_comentarios') return res.end(JSON.stringify(guardiaoVegetacaoComentarios(state, account, path.searchParams)));
         if (view === 'guardiao_denuncia') {
           const det = guardiaoDenunciaDetalhe(state, account, path.searchParams);
