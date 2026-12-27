@@ -109,7 +109,11 @@ h1 .opy-verified.opy-cocar{width:24px;height:24px;font-size:24px;vertical-align:
 .cm-create-media-slot{display:flex;align-items:center;gap:8px}
 .cm-create-av-prev{width:46px;height:46px;border-radius:50%;object-fit:cover;border:1px solid var(--color-border-subtle)}
 .cm-create-cov-prev{width:84px;height:46px;border-radius:8px;object-fit:cover;border:1px solid var(--color-border-subtle)}
-.cm-detail-cover{position:relative}
+.cm-detail-cover{position:relative;height:240px;min-height:240px;overflow:hidden;padding:14px 18px;display:flex;align-items:flex-end;justify-content:flex-start}
+.cm-detail-cover>img{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;object-fit:cover!important;object-position:center!important;z-index:0;display:block}
+.cm-detail-cover::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 45%,rgba(0,0,0,.52) 100%);pointer-events:none;z-index:1}
+.cm-detail-cover .community-badges{position:relative;z-index:2;margin:0;padding-right:152px;max-width:100%}
+@media (max-width:640px){.cm-detail-cover{height:180px;min-height:180px;padding:12px 14px}.cm-detail-cover .community-badges{padding-right:134px}}
 .cm-hero-cover-btn,.pf-cover-btn{position:absolute;right:12px;bottom:12px;z-index:3;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:7px 14px;border:1.5px solid rgba(255,255,255,.78);border-radius:999px;background:rgba(24,20,16,.88);color:#fff;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.38);backdrop-filter:blur(6px);transition:transform .12s ease,background .15s ease,border-color .15s ease}
 .cm-hero-cover-btn:hover,.pf-cover-btn:hover{background:#b84a27;border-color:#fff;transform:translateY(-1px)}
 .cm-hero-av-wrap{position:relative;display:inline-flex;flex:0 0 auto}
@@ -823,6 +827,10 @@ body.is-community-open .communities-top-bar{display:none!important}
 :root[data-theme=dark] .bio-media-btn small{color:#cbd5e1}
 :root[data-theme=dark] .bio-file-chip{background:rgba(21,128,61,.18);border-color:rgba(74,222,128,.35);color:#bbf7d0}
 .opy-gm-topbar select{height:36px!important;line-height:34px!important;padding-top:0!important;padding-bottom:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gm-poly-vtx-hit{cursor:grab}.gm-poly-vtx-hit:active{cursor:grabbing}.gm-poly-mid-hit{cursor:copy}
+.gm-muni-poly{transition:fill-opacity .15s ease}.gm-muni-poly:hover{fill:#0ea5e9;fill-opacity:.22!important}
+.gm-muni-lbl{font-size:8px;font-weight:700;fill:#0c4a6e;paint-order:stroke;stroke:rgba(255,255,255,.92);stroke-width:2.6px;stroke-linejoin:round;pointer-events:none}
+.gm-muni-lbl.is-marajo{font-size:8.6px;font-weight:800;fill:#075985}
 .bio-form{display:flex;flex-direction:column;gap:12px}
 .bio-form h4{margin:0;font-size:15.5px;font-weight:800}
 .bio-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
