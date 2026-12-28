@@ -897,3 +897,10 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
 @media (max-width:760px){.gf-admin-edit-grid{grid-template-columns:1fr}}
 .org-acc-wrap{display:flex;flex-direction:column;gap:6px;width:100%}
 .org-acc-wrap input,.org-acc-wrap select{width:100%;box-sizing:border-box}
+.pf-actions{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px!important}
+.pf-actions .pf-pill{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:36px!important;height:36px!important;padding:0 14px!important;line-height:1!important;white-space:nowrap!important;box-sizing:border-box!important;text-decoration:none!important}
+.fg-tab-admin{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+@media (max-width:760px){
+  .pf-actions{gap:6px!important}
+  .pf-actions .pf-pill{min-height:34px!important;height:34px!important;padding:0 12px!important;font-size:13px!important}
+}
