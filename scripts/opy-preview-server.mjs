@@ -294,8 +294,8 @@ const server = http.createServer(async (req, res) => {
     }
     return handler(req, res);
   }
-  // Link de compartilhamento: público de propósito (WhatsApp precisa ler as tags sem entrar). O servidor só expõe publicações e eventos públicos.
-  if (/^\/[pe]\/[^/]+\/?$/.test(pathname) || path === '/api/share-image' || path === '/api/event-share-image' || path === '/api/share') return await shareHandler(req, res);
+  // Link de compartilhamento: público de propósito (WhatsApp precisa ler as tags sem entrar). O servidor só expõe publicações, eventos, perfis e comunidades públicas.
+  if (/^\/[peuc]\/[^/]+\/?$/.test(pathname) || path === '/api/share-image' || path === '/api/event-share-image' || path === '/api/profile-share-image' || path === '/api/community-share-image' || path === '/api/share') return await shareHandler(req, res);
   const gate = await middleware(new Request(url, { headers: req.headers }));
   // Quem já está autenticado e acessa /entrar/ é redirecionado direto no servidor (evita GET /api/community 401 para visitantes).
   if (path === '/entrar' && (req.method === 'GET' || req.method === 'HEAD') && !url.searchParams.has('stay')) {

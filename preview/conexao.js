@@ -1407,8 +1407,9 @@ function openProfileShareModal(person){
  if(!person)return;
  document.querySelectorAll('dialog.pf-share-dialog').forEach(d=>{try{d.close();}catch{}d.remove();});
  const key=person.key||(S.state?.me?.id?'id:'+S.state.me.id:'');
- const url=`${location.origin}/perfil/?u=${encodeURIComponent(key)}`;
- const qrPayload=`${location.origin}/perfil/?u=${key}`;
+ const slug=person.username||key.replace(/^id:/,'');
+ const url=`${location.origin}/u/${encodeURIComponent(slug)}/`;
+ const qrPayload=url;
  const dlg=make('dialog',undefined,'opy-dialog pf-share-dialog');
  const hd=make('div',undefined,'opy-dialog-heading');
  hd.append(make('h2','Compartilhar perfil'));
