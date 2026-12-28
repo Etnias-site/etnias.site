@@ -153,6 +153,7 @@ function button(label, fn, parent) {
  parent.append(b);return b;
 }
 
+let dono='';
 async function request(body, params={}) {
  const url='/api/community?'+new URLSearchParams({view:'chat',key,...params});
  const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),25000);
@@ -161,6 +162,8 @@ async function request(body, params={}) {
   const json=await response.json().catch(()=>({}));
   if(response.status===401){location.href='/entrar/?next='+encodeURIComponent(location.pathname+location.search);throw Error('Entre novamente.');}
   if(!response.ok)throw Error(json.error || 'Não foi possível concluir. Tente novamente.');
+  // Outra conta entrou neste navegador, noutra aba: recomeça, para não misturar o que uma escreveu com a outra.
+  if(json.me?.id){if(dono&&dono!==json.me.id){location.reload();throw Error('A conta mudou. A página vai recarregar.');}dono=json.me.id;}
   return json;
  } catch(e) { if(e.name==='AbortError'||e instanceof TypeError)throw Error('Sem resposta da conexão. Seu rascunho continua aqui.');throw e; }
  finally {clearTimeout(timeout);}
@@ -200,7 +203,8 @@ async function requestDelta(body, timeoutMs=20000) {
   const response=await fetch(url,{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,chatDelta:true,viewKey:key})});
   const json=await response.json().catch(()=>({}));
   if(response.status===401){location.href='/entrar/?next='+encodeURIComponent(location.pathname+location.search);throw Error('Entre novamente.');}
-  if(!response.ok)throw Error(json.error || 'Não foi possível concluir. Tente novamente.');
+  if(response.status===412){location.reload();throw Error('A conta mudou. A página vai recarregar.');}
+  if(!response.ok)throw Object.assign(Error(json.error || 'Não foi possível concluir. Tente novamente.'),{status:response.status});
   return json;
  } catch(e) { if(e.name==='AbortError'||e instanceof TypeError)throw Error('Sem resposta da conexão. Toque em Reenviar para tentar novamente.');throw e; }
  finally {clearTimeout(timeout);}
@@ -273,7 +277,7 @@ function preserveOptimistic(nextMessages, threadKey) {
  const byClientId=new Set(nextMessages.map(m=>m.clientId).filter(Boolean));
  const extras=[];
  for(const [cid,entry] of optimisticJobs){
-  if(byClientId.has(cid)){optimisticJobs.delete(cid);continue;}
+  if(byClientId.has(cid)){optimisticJobs.delete(cid);unstore(cid);continue;}
   if(entry.destination===threadKey&&entry.msg)extras.push(entry.msg);
  }
  return extras.length?[...nextMessages,...extras]:nextMessages;
@@ -487,7 +491,7 @@ function messageActions(m) {
    for(const symbol of ['👍','❤️','👏','😂','😢']){const b=button(symbol,async()=>{const nextReact=m.reaction===symbol?'':symbol;const res=await requestDelta({action:'chat_react',messageId:m.id,reaction:nextReact});if(res.message)reconcileMessage(res.message,key);render();$('#chat-dialog').close();},react);b.setAttribute('aria-label','Reagir com '+symbol);b.setAttribute('aria-pressed',String(m.reaction===symbol));}
    button('Responder',()=>{reply=m;paintDraft();$('#chat-dialog').close();$('#chat-text').focus();},actions);
    button('Copiar',async()=>{await navigator.clipboard.writeText(m.text);$('#chat-dialog').close();status('Texto copiado.');},actions);
-   button('Encaminhar texto',()=>dialog('Encaminhar texto',boxEl=>{boxEl.append(node('p','Confirme que você tem permissão para compartilhar este texto em outra conversa. Anexos não serão copiados.'));const target=selectPerson(boxEl,'Para quem?');button('Encaminhar',async()=>{const res=await requestDelta({action:'dm',toKey:target.value,text:m.text,clientId:crypto.randomUUID()});if(res.message)reconcileMessage(res.message,target.value);render();$('#chat-dialog').close();status('Texto encaminhado.');},boxEl);}),actions);
+   button('Encaminhar texto',()=>dialog('Encaminhar texto',boxEl=>{boxEl.append(node('p','Confirme que você tem permissão para compartilhar este texto em outra conversa. Anexos não serão copiados.'));const target=selectPerson(boxEl,'Para quem?');button('Encaminhar',async()=>{const res=await requestDelta({action:'dm',meKey:'id:'+data.me.id,toKey:target.value,text:m.text,clientId:crypto.randomUUID()});if(res.message)reconcileMessage(res.message,target.value);render();$('#chat-dialog').close();status('Texto encaminhado.');},boxEl);}),actions);
    if(data?.selected?.group&&!m.own&&m.fromKey?.startsWith('id:')){
     button('Mensagem privada para '+(m.fromName||'participante'),async()=>{$('#chat-dialog').close();box='main';await choose(m.fromKey);},actions);
    }
@@ -526,9 +530,11 @@ function message(m, showDay) {
   if(m._status==='sending'){
    const tick=node('small','◷','chat-tick is-sending');tick.title='Enviando…';tick.setAttribute('aria-label','Enviando');meta.append(tick);
   }else if(m._status==='failed'){
-   const retryBtn=node('button','Falhou · Reenviar','chat-retry-inline');retryBtn.type='button';
+   const retryBtn=node('button',m._stored?'Aguardando envio · Reenviar':'Falhou · Reenviar','chat-retry-inline');retryBtn.type='button';
    retryBtn.onclick=()=>retryOptimistic(m.clientId);
-   meta.append(retryBtn);
+   const dropBtn=node('button','Descartar','chat-retry-inline');dropBtn.type='button';
+   dropBtn.onclick=()=>discardOptimistic(m.clientId);
+   meta.append(retryBtn,dropBtn);
   }else if(m.read){
    const tick=node('small','✓✓','chat-tick is-read');tick.title='Lida';tick.setAttribute('aria-label','Lida');meta.append(tick);
   }else{
@@ -679,7 +685,7 @@ function render() {
   }
  }
  }
- const invites=$('#chat-invitations');invites.replaceChildren();for(const invite of data.invitations){const card=node('div',undefined,'chat-invite');card.append(node('p','Convite: '+invite.name));button('Aceitar',()=>action({action:'chat_group_accept',key:invite.key}),card);button('Recusar',()=>action({action:'chat_group_decline',key:invite.key}),card);invites.append(card);}
+ const invites=$('#chat-invitations');invites.replaceChildren();for(const invite of data.invitations){const card=node('div',undefined,'chat-invite'),copy=node('p','Convite: '+invite.name);if(invite.by){const by=node('a',invite.by.name);by.href='/perfil/?u='+encodeURIComponent(invite.by.key);by.style.textDecoration='underline';copy.append(' · grupo de ',by);}card.append(copy);button('Aceitar',()=>action({action:'chat_group_accept',key:invite.key}),card);button('Recusar',()=>action({action:'chat_group_decline',key:invite.key}),card);invites.append(card);}
  const selected=data.selected;
  const nameEl=$('#chat-name');
  if(nameEl){nameEl.textContent=selected?.name || 'Escolha uma conversa';if(selected?.verified)appendVerified(nameEl,true);}
@@ -737,7 +743,7 @@ async function markRead(){
  catch{conv.unread=prevUnread;updateHeaderBadge();}
  finally{reading=false;}
 }
-async function refresh(force=false){if((loading&&!force)||sending)return;loading=true;const current=key,version=++generation;try{const next=await request(null,{q:query});if(current!==key||version!==generation)return;if(older){const ids=new Set(next.messages.map(m=>m.id));next.messages=[...data.messages.filter(m=>!ids.has(m.id)),...next.messages];next.hasMore=data.hasMore;}next.messages=preserveOptimistic(next.messages||[],current);data=next;render();status(navigator.onLine?'':'Sem conexão.');}catch(e){if(version===generation)status(e.message);}finally{if(version===generation)loading=false;}await markRead().catch(()=>{});}
+async function refresh(force=false){if((loading&&!force)||sending)return;loading=true;const current=key,version=++generation;try{const next=await request(null,{q:query});if(current!==key||version!==generation)return;if(older){const ids=new Set(next.messages.map(m=>m.id));next.messages=[...data.messages.filter(m=>!ids.has(m.id)),...next.messages];next.hasMore=data.hasMore;}next.messages=preserveOptimistic(next.messages||[],current);data=next;render();status(navigator.onLine?'':'Sem conexão.');flushOutbox(voltou);voltou=false;}catch(e){if(version===generation)status(data?e.message:storedNotice()||e.message);}finally{if(version===generation)loading=false;}await markRead().catch(()=>{});}
 
 function enqueueThreadSend(destination, fn) {
  const prev=sendQueues.get(destination)||Promise.resolve();
@@ -745,6 +751,35 @@ function enqueueThreadSend(destination, fn) {
  sendQueues.set(destination,next);
  next.finally(()=>{if(sendQueues.get(destination)===next)sendQueues.delete(destination);});
  return next;
+}
+
+// Mensagens de texto por enviar, guardadas neste aparelho: uma lista por conta, até 50, por 7 dias. Seguem por ordem quando a rede volta.
+// Sair da conta apaga-as (preview.js); a lista de outra conta sai do aparelho assim que esta abre as conversas.
+const OUTBOX='opy_chat_outbox:', fresh=x=>x?.job?.action==='dm'&&typeof x.job.clientId==='string'&&typeof x.job.text==='string'&&+new Date(x.at)===x.at&&Date.now()-x.at<7*864e5;
+let voltou=false;
+const outboxNames=()=>{try{return Object.keys(localStorage).filter(k=>k.startsWith(OUTBOX));}catch{return [];}};
+function outbox(change) {
+ const name=OUTBOX+data?.me?.id;let list=[];
+ try{list=JSON.parse(localStorage.getItem(name)).filter(fresh);}catch{}
+ if(change)try{list=change(list).slice(0,50);if(list.length)localStorage.setItem(name,JSON.stringify(list));else localStorage.removeItem(name);}catch{}
+ return list;
+}
+const unstore=clientId=>outbox(list=>list.filter(x=>x.job.clientId!==clientId));
+const isStored=clientId=>outbox().some(x=>x.job.clientId===clientId);
+function storedNotice() {
+ let n=0;try{for(const name of outboxNames())n+=JSON.parse(localStorage.getItem(name)).filter(fresh).length;}catch{}
+ return n?`Sem conexão. ${n===1?'1 mensagem guardada neste aparelho será enviada':n+' mensagens guardadas neste aparelho serão enviadas'} quando a internet voltar.`:'';
+}
+// Corre depois de cada atualização da conversa. Entre tentativas da mesma mensagem há uma pausa que cresce; `now` ignora-a (a rede acabou de voltar).
+function flushOutbox(now) {
+ if(!data?.me)return;
+ for(const name of outboxNames())if(name!==OUTBOX+data.me.id)localStorage.removeItem(name);
+ for(const x of outbox(list=>list)){
+  const {toKey,text,clientId:id,replyTo}=x.job, entry=optimisticJobs.get(id);
+  if(data.messages?.some(m=>m.clientId===id&&!m._status))unstore(id);
+  else if(!entry)sendOptimisticText({action:'dm',toKey,text,clientId:id,replyTo},{reply:x.reply,at:x.at});
+  else if(entry.msg._status==='failed'&&(now||Date.now()-entry.tried>Math.min(4000*2**entry.tries,6e5)))retryOptimistic(id);
+ }
 }
 
 function sendOptimisticText(job, extra={}) {
@@ -760,7 +795,7 @@ function sendOptimisticText(job, extra={}) {
   own:true,
   text:String(job.text||'').trim(),
   mentions:{},
-  createdAt:Date.now(),
+  createdAt:extra.at||Date.now(),
   editedAt:0,
   deleted:false,
   reply:extra.reply?{id:extra.reply.id,name:extra.reply.fromName||'',text:String(extra.reply.text||'').slice(0,160)}:null,
@@ -771,7 +806,8 @@ function sendOptimisticText(job, extra={}) {
   read:false,
   _status:'sending'
  };
- optimisticJobs.set(job.clientId,{destination,job,msg:optMsg,wasUnconnected});
+ optimisticJobs.set(job.clientId,{destination,job,msg:optMsg,wasUnconnected,tries:0,tried:0});
+ if(!extra.at&&optMsg.text&&!job.stickerId)outbox(list=>[...list,{at:optMsg.createdAt,job,reply:optMsg.reply&&{id:optMsg.reply.id,fromName:optMsg.reply.name,text:optMsg.reply.text}}]);
  if(destination===key){
   data.messages=data.messages||[];
   data.messages.push(optMsg);
@@ -783,6 +819,8 @@ function sendOptimisticText(job, extra={}) {
  status('');
  const sentBtn=$('#chat-send');
  if(sentBtn){sentBtn.classList.add('is-sent');setTimeout(()=>sentBtn.classList.remove('is-sent'),450);}
+ // As que esperam pela rede nesta conversa tentam primeiro: quem recebe lê pela ordem em que foram escritas.
+ if(!extra.at&&navigator.onLine)for(const [id,e] of optimisticJobs)if(e.destination===destination&&e.msg._status==='failed'&&isStored(id))retryOptimistic(id);
  enqueueThreadSend(destination,()=>dispatchOptimisticJob(job.clientId));
 }
 
@@ -791,7 +829,10 @@ async function dispatchOptimisticJob(clientId) {
  if(!entry)return;
  const {destination,job,msg,wasUnconnected}=entry;
  try{
-  const res=await requestDelta(job);
+  const res=await requestDelta({...job,meKey:msg.fromKey});
+  // Um 200 que não veio do servidor (a página de entrada de uma rede pública) não conta como entrega.
+  if(!res.ok)throw Error('Sem resposta da conexão. Toque em Reenviar para tentar novamente.');
+  unstore(clientId);
   if(res?.message){
    reconcileMessage(res.message,destination);
    render();
@@ -803,10 +844,21 @@ async function dispatchOptimisticJob(clientId) {
   }
   if(wasUnconnected&&destination===key)refresh(true).catch(()=>{});
  }catch(e){
-  if(msg){msg._status='failed';msg._error=e.message;}
-  if(destination===key)status(e.message);
+  // A mensagem citada foi apagada entretanto: o texto segue sem a citação.
+  if(job.replyTo&&[400,404].includes(e.status)){job.replyTo=null;msg.reply=null;return dispatchOptimisticJob(clientId);}
+  // O que o servidor recusa não volta a seguir sozinho; sem resposta, sessão terminada, excesso de pedidos ou avaria do servidor ficam guardados.
+  if(e.status>=400&&e.status<500&&![401,408,429].includes(e.status))unstore(clientId);
+  entry.tries++;entry.tried=Date.now();
+  if(msg){msg._status='failed';msg._error=e.message;msg._stored=isStored(clientId);}
+  if(destination===key)status(msg?._stored&&!e.status?'Sem conexão. A mensagem ficou guardada neste aparelho e será enviada quando a internet voltar.':e.message);
   render();
  }
+}
+
+function discardOptimistic(clientId) {
+ unstore(clientId);optimisticJobs.delete(clientId);
+ data.messages=(data.messages||[]).filter(m=>m.clientId!==clientId);
+ status('');render();
 }
 
 function retryOptimistic(clientId) {
@@ -840,7 +892,7 @@ async function send(job){
  if(!job&&pending.get(key))return;
  if(!job){
   if(!submittedText.trim()&&!attachment)return;
-  job={action:'dm',toKey:key,text:submittedText,clientId:crypto.randomUUID(),replyTo:reply?.id || null,...(attachment?.chunked?{chunkedFile:attachment.file,chunkedKind:attachment.kind,chunkedName:attachment.name}:{media:attachment?{name:attachment.name,data:attachment.data}:null})};
+  job={action:'dm',meKey:'id:'+data.me.id,toKey:key,text:submittedText,clientId:crypto.randomUUID(),replyTo:reply?.id || null,...(attachment?.chunked?{chunkedFile:attachment.file,chunkedKind:attachment.kind,chunkedName:attachment.name}:{media:attachment?{name:attachment.name,data:attachment.data}:null})};
   window.OpySounds?.play('chat_send');
  }
  closeInlineMenus();
@@ -869,7 +921,7 @@ async function send(job){
       status(p.label||'Enviando…');
      }
     });
-    next=await request({action:'dm',toKey:destination,text:job.text,clientId:job.clientId,replyTo:job.replyTo,uploadedMediaId:upRes.mediaId});
+    next=await request({action:'dm',meKey:job.meKey,toKey:destination,text:job.text,clientId:job.clientId,replyTo:job.replyTo,uploadedMediaId:upRes.mediaId});
    }finally{
     if(cancelBtn)cancelBtn.hidden=true;
    }
@@ -1009,7 +1061,7 @@ function openEditGroupDialog(selected) {
 
 function openInviteGroupDialog(selected, invitable) {
  dialog('Adicionar participante ao grupo',form=>{
-  const existingKeys=new Set((selected.members||[]).map(m=>m.key));
+  const existingKeys=new Set([...(selected.members||[]),...(selected.invited||[])].map(m=>m.key));
   const find=node('input');find.type='search';find.placeholder='Buscar por nome ou @usuário…';find.setAttribute('aria-label','Buscar pessoa por nome');
   form.append(find);
   const results=node('ul',undefined,'chat-people chat-found');
@@ -1025,8 +1077,9 @@ function openInviteGroupDialog(selected, invitable) {
      try{
       await action({action:'chat_group_invite',key:selected.key,memberKey:p.key});
       $('#chat-dialog').close();
-      status(p.name+' adicionado(a) ao grupo.');
-     }catch(err){status(err.message);b.disabled=false;}
+      const entrou=data.selected?.members?.some(m=>m.key===p.key);
+      status(entrou?p.name+' adicionado(a) ao grupo.':'Convite enviado a '+p.name+'.');
+     }catch(err){status(err.message);$('#chat-dialog-error').textContent=err.message;b.disabled=false;}
     },li);
     b.className='chat-person-btn';
     const meta=node('span',undefined,'chat-person-meta');
@@ -1068,6 +1121,12 @@ function openMembersDialog(selected) {
      if(!member.admin)button('Tornar admin',()=>action({action:'chat_group_admin',key:selected.key,memberKey:member.key}).then(()=>$('#chat-dialog').close()),row);
     }
    }
+   boxEl.append(row);
+  }
+  for(const guest of selected.invited||[]){
+   const row=node('div',undefined,'chat-member-row');
+   row.append(avatarEl(guest.name,guest.avatar),node('span',guest.name+' · convite sem resposta','chat-member-name'));
+   button('Cancelar convite',()=>action({action:'chat_group_remove',key:selected.key,memberKey:guest.key}).then(()=>$('#chat-dialog').close()),row);
    boxEl.append(row);
   }
  });
@@ -1293,7 +1352,7 @@ $('#chat-new-group').onclick=()=>dialog('Novo grupo e reunião',boxEl=>{
  const av=groupAvatarPicker(boxEl,'');
  const name=field(boxEl,'Nome do grupo ou reunião');
  const description=field(boxEl,'Descrição (opcional)','',true);description.maxLength=500;
- boxEl.append(node('p','Pesquise por nome ou @usuário, marque as pessoas e formalize o grupo para iniciar a reunião. Até 11 convidados.','chat-hint'));
+ boxEl.append(node('p','Pesquise por nome ou @usuário, marque as pessoas e formalize o grupo para iniciar a reunião. Até 11 convidados. Quem ainda não conversa com você recebe um convite.','chat-hint'));
  const find=node('input');find.type='search';find.placeholder='Pesquisar pessoa por nome ou @usuário…';find.setAttribute('aria-label','Pesquisar pessoa');boxEl.append(find);
  const pickedBar=node('div',undefined,'chat-pick-chips');
  pickedBar.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin:6px 0';
@@ -1367,7 +1426,8 @@ $('#chat-new-group').onclick=()=>dialog('Novo grupo e reunião',boxEl=>{
   const created=(data.conversations||[]).find(c=>c.group&&!prevKeys.has(c.key));
   if(created)await choose(created.key);
   else render();
-  status('Grupo formalizado com '+selectedMap.size+' participante(s).');
+  const convites=created?selectedMap.size-(created.membersCount-1):0;
+  status('Grupo criado com '+(selectedMap.size-convites)+' participante(s).'+(convites?' '+convites+' convite(s) aguardando resposta.':''));
   if(startMeeting&&created&&window.OpyCalls?.startGroup){
    window.OpyCalls.startGroup({groupKey:created.key,name:created.name,kind:'video'});
   }
@@ -1410,8 +1470,9 @@ $('#chat-voice')?.addEventListener('click',toggleVoiceRecording);
 $('#chat-btn-audio')?.addEventListener('click',toggleVoiceRecording);
 
 window.addEventListener('pagehide',stopRecording);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRecording();else refresh();});
-window.addEventListener('offline',()=>status('Sem conexão. Escreva e tente enviar quando a internet voltar.'));
-window.addEventListener('online',refresh);
+window.addEventListener('offline',()=>status('Sem conexão. O que você escrever fica guardado neste aparelho e é enviado quando a internet voltar.'));
+// Atualiza já, mesmo com um pedido pendurado; o que esperava só segue depois de essa resposta confirmar a conta.
+window.addEventListener('online',()=>{voltou=true;refresh(true);});
 window.addEventListener('opy:call-ended',()=>refresh());
 // Integração WebSockets / Pusher para Chat: assina a conversa aberta e substitui o polling contínuo.
 let activeRtConvId='';
@@ -1533,6 +1594,8 @@ if(window.OpyRealtime){
 }
 const opyEvery=(fn,ms)=>{let act=Date.now(),n=0;['pointerdown','keydown','touchstart'].forEach(ev=>addEventListener(ev,()=>{act=Date.now();},{passive:true}));return setInterval(()=>{if(document.hidden||window.OpyRealtime?.isConnected()){syncChatRtSubscription();return;}const idle=Date.now()-act,every=(idle<60000?1:idle<300000?2:4)*(document.documentElement.dataset.saver==='on'?2:1);if(++n%every===0||every===1)fn();},ms);};
 opyEvery(()=>{if(!$('#chat-dialog').open&&!optionsMenuOpen&&!attachMenuOpen&&!stickerTrayOpen)refresh();},4000);
+// Com o tempo real ligado, a linha de cima não atualiza: havendo mensagens por enviar, é preciso continuar a tentar.
+setInterval(()=>{if(!document.hidden&&window.OpyRealtime?.isConnected()&&!$('#chat-dialog').open&&!optionsMenuOpen&&!attachMenuOpen&&!stickerTrayOpen&&outbox().length)refresh();},8000);
 try{const d=JSON.parse(sessionStorage.getItem('opy_chat_draft')||'null');sessionStorage.removeItem('opy_chat_draft');if(d&&d.key===key&&typeof d.text==='string'){$('#chat-text').value=d.text.slice(0,1000);grow();}}catch{}
 Promise.resolve(refresh()).then(()=>syncChatRtSubscription());
 // Garante sincronização de canal quando a pessoa troca de conversa sem esperar o intervalo.

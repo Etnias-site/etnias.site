@@ -1416,11 +1416,20 @@ function openProfileShareModal(person){
  const closeB=button('✕',()=>dlg.close(),hd);
  closeB.className='pf-share-close';closeB.setAttribute('aria-label','Fechar');
 
- const who=make('div',undefined,'pf-share-who');
- who.append(
+ const mini=make('div',undefined,'pf-share-mini');
+ if(person.avatar){
+  const av=make('img',undefined,'pf-share-mini-av');
+  av.src=person.avatar;av.alt=person.name||'Foto do perfil';
+  mini.append(av);
+ }else{
+  mini.append(make('span',(person.name||person.username||'E').slice(0,1).toUpperCase(),'pf-share-mini-av'));
+ }
+ const miniTxt=make('div',undefined,'pf-share-mini-txt');
+ miniTxt.append(
   make('strong',person.name||person.username||'Perfil no Etnias'),
-  person.username?make('span','@'+person.username,'pf-share-handle'):make('span','Etnias.site','pf-share-handle')
+  make('span',person.username?'@'+person.username:'etnias.site')
  );
+ mini.append(miniTxt);
 
  const qrWrap=make('div',undefined,'pf-qr-frame');
  let qrSvg=null;
@@ -1494,7 +1503,7 @@ function openProfileShareModal(person){
   natBtn.className='pf-pill pf-pill-line';
  }
 
- dlg.append(hd,who,qrWrap,qrCap,linkRow,acts);
+ dlg.append(hd,qrWrap,mini,qrCap,linkRow,acts);
  dlg.addEventListener('close',()=>dlg.remove());
  dlg.addEventListener('click',ev=>{if(ev.target===dlg)dlg.close();});
  document.body.append(dlg);

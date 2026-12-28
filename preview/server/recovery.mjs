@@ -113,12 +113,24 @@ export function normalizeRecoveryTarget(channel, rawTarget, country = 'BR') {
   fail(400, 'Escolha recuperar por e-mail ou WhatsApp.');
 }
 
+function samePhoneE164(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const da = String(a).replace(/\D/g, '');
+  const db = String(b).replace(/\D/g, '');
+  if (!da || !db) return false;
+  if (da === db) return true;
+  // Tolerância ao 9º dígito brasileiro (+55 + DDD + [9] + 8 dígitos).
+  const stripBr9 = d => (d.startsWith('55') && d.length === 13 && d[4] === '9') ? (d.slice(0, 4) + d.slice(5)) : d;
+  return da.startsWith('55') && db.startsWith('55') && stripBr9(da) === stripBr9(db);
+}
+
 function findAccountByTarget(state, channel, normalizedTarget, expectedAccountId = '') {
   const accounts = state.accounts || [];
   return accounts.find(acc => {
     if (expectedAccountId && acc.id !== expectedAccountId) return false;
     if (channel === 'email') return (acc.googleKey || '').toLowerCase() === normalizedTarget;
-    if (channel === 'whatsapp') return legacyPhoneToE164(acc.phone) === normalizedTarget;
+    if (channel === 'whatsapp') return samePhoneE164(legacyPhoneToE164(acc.phone), normalizedTarget);
     return false;
   }) || null;
 }
@@ -136,7 +148,7 @@ function isContactEligible(account, channel, env = process.env) {
 // Confere só o canal e o formato do contato.
 export function recoveryTarget({ channel, target, country = 'BR', env = process.env }) {
   if (!recoveryChannelsStatus(env)[channel]) {
-    const label = channel === 'email' ? 'e-mail (Brevo)' : 'WhatsApp (Meta Cloud API)';
+    const label = channel === 'email' ? 'e-mail (Brevo)' : 'WhatsApp';
     fail(503, `O envio automático por ${label} ainda não está configurado neste servidor. Solicite uma senha provisória à equipe do Etnias.`);
   }
   return normalizeRecoveryTarget(channel, target, country);
@@ -181,7 +193,8 @@ export function verifyAndConsumeRecoveryCode(state, { channel, target, country =
   const account = findAccountByTarget(state, channel, normalized, accountId);
   const entry = account ? state.recoveryCodes?.[account.id] : null;
   // O código travado fica guardado até vencer, e com ele a espera de 1 minuto para pedir outro.
-  const open = !!entry && !entry.used && entry.channel === channel && entry.target === normalized && entry.expiresAt > now && entry.attempts < MAX_ATTEMPTS;
+  const targetMatch = !!entry && (channel === 'whatsapp' ? samePhoneE164(entry.target, normalized) : entry.target === normalized);
+  const open = !!entry && !entry.used && entry.channel === channel && targetMatch && entry.expiresAt > now && entry.attempts < MAX_ATTEMPTS;
   if (!open) fail(400, CODE_REFUSED);
   if (!verifyOtp(cleanCode, entry.salt, entry.hash)) {
     entry.attempts += 1;
@@ -212,15 +225,6 @@ export async function deliverRecoveryCode({ channel, to, code, accountName }, { 
     if (!res.ok) fail(502, 'Não foi possível enviar o e-mail de recuperação agora. Tente novamente em instantes.');
     return { delivered: true };
   }
-  if (channel === 'whatsapp' && status.whatsappWaha && !status.whatsappCloud) {
-    const body = `Etnias: seu código temporário de recuperação é *${code}*. Vale por 10 minutos e funciona uma única vez. Não compartilhe com ninguém.`;
-    try {
-      await sendWahaText(to, body, env, fetchImpl);
-      return { delivered: true };
-    } catch {
-      fail(502, 'Não foi possível enviar o código pelo WhatsApp agora. Verifique se o WhatsApp oficial do Etnias está conectado.');
-    }
-  }
   if (channel === 'whatsapp' && status.whatsappCloud) {
     const token = String(env.OPY_WHATSAPP_TOKEN || '').trim();
     const phoneId = String(env.OPY_WHATSAPP_PHONE_ID || '').trim();
@@ -247,14 +251,32 @@ export async function deliverRecoveryCode({ channel, to, code, accountName }, { 
           type: 'text',
           text: { body: `Etnias: seu código temporário de recuperação é ${code}. Vale por 10 minutos e funciona uma única vez.` }
         };
-    const res = await fetchImpl(`https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}/messages`, {
-      method: 'POST',
-      signal: AbortSignal.timeout(8000),
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) fail(502, 'Não foi possível enviar o código pelo WhatsApp agora. Tente novamente em instantes.');
-    return { delivered: true };
+    try {
+      const res = await fetchImpl(`https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}/messages`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(8000),
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) return { delivered: true };
+      const errText = await res.text().catch(() => '');
+      console.error('[recovery] WhatsApp Cloud API failed:', res.status, errText.slice(0, 200));
+    } catch (err) {
+      console.error('[recovery] WhatsApp Cloud API error:', err?.message || err);
+    }
+    if (!status.whatsappWaha) {
+      fail(502, 'Não foi possível enviar o código pelo WhatsApp agora. Tente novamente em instantes.');
+    }
+  }
+  if (channel === 'whatsapp' && status.whatsappWaha) {
+    const body = `Etnias: seu código temporário de recuperação é *${code}*. Vale por 10 minutos e funciona uma única vez. Não compartilhe com ninguém.`;
+    try {
+      await sendWahaText(to, body, env, fetchImpl);
+      return { delivered: true };
+    } catch (err) {
+      console.error('[recovery] WAHA send failed:', err?.message || err);
+      fail(502, 'Não foi possível enviar o código pelo WhatsApp agora. Verifique se o WhatsApp oficial do Etnias está conectado.');
+    }
   }
   if (status.webhook) {
     const ok = await deliverCode({ channel: channel === 'whatsapp' ? 'phone' : channel, to, code, purpose: 'recover' }, env, fetchImpl);

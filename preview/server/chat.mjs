@@ -78,6 +78,9 @@ const isPublicRoom = g => !!(g?.communityId || g?.pageId || g?.conexaoRoom || g?
 function blocked(state, a, b) { return !!(state.chatBlocks?.[a]?.includes(b) || state.chatBlocks?.[b]?.includes(a)); }
 const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const follows = (state, who, target) => !!state.follows?.[who.slice(3)]?.includes(target);
+// Convite pendente à vista: um bloqueio com alguém do grupo, ou a conversa recusada a quem o administra, esconde-o (nome e foto).
+const invitedTo = (state, g, mine) => !!g.invited?.includes(mine) && !g.members?.some(k => blocked(state, mine, k))
+  && !g.admins?.some(k => { const c = state.chatConsent?.[pairKey(mine, k)]; return c?.status === 'declined' && c.by === mine; });
 // Mesma regra de foto de perfil de community.mjs (URL própria ou anexo enviado).
 const avatarOf = a => a?.avatarUrl || (a?.avatarId ? `/api/media?id=${a.avatarId}` : '');
 const friends = (state, a, b) => !!state.friends?.[a]?.includes(b);
@@ -93,6 +96,12 @@ export function relationOf(state, mine, other) {
   if (inc) return follows(state, mine, other) ? 'accepted' : 'request_in';
   if (out) return follows(state, other, mine) ? 'accepted' : 'request_out';
   return follows(state, other, mine) ? 'accepted' : 'none';
+}
+// Num grupo: quem tem conversa com quem convida entra logo; os outros recebem um convite. Quem recusou a conversa não é convidado.
+function entraLogo(state, mine, key) {
+  const relation = relationOf(state, mine, key);
+  if (relation === 'declined_out') fail(403, `${person(state, key).name} não aceitou a conversa com você.`);
+  return relation === 'accepted';
 }
 function consent(state, mine, other, status) { state.chatConsent ||= {}; state.chatConsent[pairKey(mine, other)] = { status, by: mine, at: Date.now() }; }
 function thread(state, me, key) {
@@ -218,7 +227,7 @@ export function chatMedia(state, me, id) {
   const ocultoMsg = ocultoPara(state, me);
   const msgMedia = state.dms?.find(m => !m.deleted && m.media?.id === id && canRead(state, me, m) && !ocultoMsg(m.fromKey))?.media;
   if (msgMedia) return msgMedia;
-  const grp = (state.chatGroups || []).find(g => g.avatarId === id && (g.members?.includes(mine) || g.invited?.includes(mine)));
+  const grp = (state.chatGroups || []).find(g => g.avatarId === id && (g.members?.includes(mine) || invitedTo(state, g, mine)));
   if (grp) return { id, kind: 'image', name: 'grupo.jpg' };
   return null;
 }
@@ -238,7 +247,7 @@ function buildChatIndex(state, me) {
     const gk = `group:${g.id}`;
     groupByKey.set(gk, g);
     if (g.members?.includes(mine)) myGroups.push(g);
-    if (g.invited?.includes(mine)) invitations.push(g);
+    if (invitedTo(state, g, mine)) invitations.push(g);
   }
 
   const dmIndexById = new Map();
@@ -328,7 +337,7 @@ export function chatUnreadCount(state, me) {
     const gk = `group:${g.id}`;
     groupByKey.set(gk, g);
     if (g.members?.includes(mine)) myGroups.push(g);
-    if (g.invited?.includes(mine)) invitationsCount += 1;
+    if (invitedTo(state, g, mine)) invitationsCount += 1;
   }
   const dmIndexById = new Map();
   const sentOutSet = new Set();
@@ -530,6 +539,7 @@ export function chatSnapshot(state, me, params = new URLSearchParams()) {
       .filter(([k, ts]) => k !== mine && now - ts < 6500 && t.members.includes(k) && !blocked(state, mine, k))
       .map(([k]) => accByKey.get(k)?.name || '')
       .filter(Boolean);
+    const pessoas = keys => (keys || []).map(k => { const a = accByKey.get(k); return !a || oculto(a) ? null : { key: k, name: a.name, username: a.username || '', avatar: avatarOf(a), verified: !!a.verified, admin: t.group.admins.includes(k) }; }).filter(Boolean);
     const sharedMedia = fullList.filter(m => !m.deleted && m.media).slice(-12).reverse().map(m => ({ id: m.media.id, url: `/api/media?id=${m.media.id}`, kind: m.media.kind, name: m.media.name, at: m.createdAt }));
     selected = {
       key, name: t.name, username: otherAcc?.username || '', avatar: t.group ? (t.group.avatarId ? `/api/media?id=${t.group.avatarId}` : '') : (otherAcc ? avatarOf(otherAcc) : ''),
@@ -537,7 +547,7 @@ export function chatSnapshot(state, me, params = new URLSearchParams()) {
       blocked: !isPublicRoom(t.group) && t.members.some(k => k !== mine && blocked(state, mine, k)), admin: !!t.group?.admins.includes(mine),
       description: t.group?.description || '', typing, sharedMedia,
       relation: t.group ? 'accepted' : relationFast(key), blockedByMe: !t.group && blockSet.has(key),
-      members: t.group ? t.members.map(k => { const a = accByKey.get(k); if (!a || oculto(a)) return null; return a ? { key: k, name: a.name, username: a.username || '', avatar: avatarOf(a), verified: !!a.verified, admin: t.group.admins.includes(k) } : null; }).filter(Boolean) : []
+      members: t.group ? pessoas(t.members) : [], invited: t.group?.admins.includes(mine) ? pessoas(t.group.invited) : []
     };
     list = fullList;
     const q = text(params.get('q') || '', 100, false).toLocaleLowerCase('pt-BR');
@@ -559,7 +569,7 @@ export function chatSnapshot(state, me, params = new URLSearchParams()) {
   requests.sort((a, b) => b.at - a.at);
   return {
     me: { id: me.id, name: me.name }, contacts, people: peopleTop, found, requests, conversations, selected, messages: list, hasMore,
-    invitations: invitations.map(g => ({ key: `group:${g.id}`, name: g.name, avatar: g.avatarId ? `/api/media?id=${g.avatarId}` : '' })),
+    invitations: invitations.map(g => { const a = accByKey.get(g.admins?.[0]); return { key: `group:${g.id}`, name: g.name, avatar: g.avatarId ? `/api/media?id=${g.avatarId}` : '', ...(a && !oculto(a) ? { by: { key: keyOf(a), name: a.name } } : {}) }; }),
     reports: (state.chatReports || []).filter(r => r.authorKey === mine).map(r => ({ id: r.id, createdAt: r.createdAt, status: 'Registrada; revisão humana ainda não conectada' }))
   };
 }
@@ -577,6 +587,8 @@ export function chatAction(state, me, body, upload) {
     return {};
   }
   if(body.action==='dm') {
+    // A página diz de que conta é o texto: se entretanto entrou outra neste navegador, não segue em nome dela.
+    if(body.meKey!==undefined && body.meKey!==mine)fail(412,'A conta mudou neste navegador. Recarregue a página.');
     const t=thread(state,me,body.toKey);
     if(String(body.toKey).startsWith('id:') && !canMessage(state,me.id,body.toKey))fail(403,'Esta pessoa só recebe mensagens de amizades.');
     if(!isPublicRoom(t.group) && t.members.some(k=>k!==mine && blocked(state,mine,k)))fail(403,'Conversa bloqueada. Não é possível enviar mensagens.');
@@ -593,6 +605,8 @@ export function chatAction(state, me, body, upload) {
       if(relation==='declined_out')fail(403,'Esta pessoa não aceitou a conversa.');
       if(relation==='request_out')fail(403,`Sua solicitação já foi enviada. Aguarde ${t.name} aceitar a conversa.`);
       if(relation==='none'&&upload)fail(400,'A primeira mensagem para quem ainda não aceitou a conversa precisa ser só texto.');
+      // Apagar a solicitação não dá direito a outra: conta durante 7 dias. sentTo não muda, para quem recebe não ver uma solicitação vazia.
+      if(relation==='none'&&state.dms.some(m=>m.deleted&&!m.call&&m.fromKey===mine&&m.toKey===body.toKey&&m.createdAt>Date.now()-7*864e5))fail(403,`Você já enviou uma solicitação a ${t.name} e a apagou. Só é possível enviar outra depois de 7 dias.`);
       // Responder a uma solicitação (ou reabrir uma recusada por você) aceita a conversa.
       if(relation==='request_in'||relation==='declined_in')consent(state,mine,body.toKey,'accepted');
     }
@@ -664,20 +678,22 @@ export function chatAction(state, me, body, upload) {
     const added=[...new Set(body.members)];
     const nowTs=Date.now();
     const joinedAt={[mine]:nowTs};
-    for(const k of added){person(state,k);if(k===mine || blocked(state,mine,k))fail(403,'Não é possível adicionar esta pessoa.');joinedAt[k]=nowTs;}
-    const createdGroup = {id:randomUUID(),createdBy:mine,name,description:text(body.description || '',500,false),...(upload?.kind==='image'?{avatarId:upload.id}:{}),members:[mine, ...added],admins:[mine],invited:[],joinedAt};
+    const enter=[],invited=[];
+    for(const k of added){person(state,k);if(k===mine || blocked(state,mine,k))fail(403,'Não é possível adicionar esta pessoa.');if(entraLogo(state,mine,k)){enter.push(k);joinedAt[k]=nowTs;}else invited.push(k);}
+    const createdGroup = {id:randomUUID(),createdBy:mine,name,description:text(body.description || '',500,false),...(upload?.kind==='image'?{avatarId:upload.id}:{}),members:[mine, ...enter],admins:[mine],invited,joinedAt};
     state.chatGroups.push(createdGroup);
     return { rt:{ kind:'chat_group_create', key:`group:${createdGroup.id}`, group:true, members:[mine, ...added], groupName:name } };
   }
   const g=groupOf(state,key);
   if(!g)fail(404,'Grupo não encontrado.');
   if(['chat_group_accept','chat_group_decline'].includes(body.action)) {
-    if(!g.invited.includes(mine))fail(404,'Convite não encontrado.');
+    if(!g.invited?.includes(mine))fail(404,'Convite não encontrado.');
     if(body.action==='chat_group_accept'){
       if(g.members.some(k=>blocked(state,mine,k)))fail(403,'Há um bloqueio entre participantes deste grupo.');
       g.joinedAfter ||= {};g.joinedAfter[mine]=state.dms.at(-1)?.id || null;
-      g.members.push(mine);g.joinedAt[mine]=Date.now();
+      g.members.push(mine);g.joinedAt ||= {};g.joinedAt[mine]=Date.now();
     }
+    else g.declined=[...new Set([...(g.declined || []),mine])];
     g.invited=g.invited.filter(k=>k!==mine);
     return { rt:{ kind:body.action, key, group:true, members:g.members, actorKey:mine } };
   }
@@ -702,10 +718,15 @@ export function chatAction(state, me, body, upload) {
   }
   const target=body.memberKey;person(state,target);
   if(body.action==='chat_group_invite'){
-    if(g.members.length>=12)fail(409,'Este grupo aceita até 12 pessoas nesta prévia.');
-    if(g.members.some(k=>blocked(state,k,target)))fail(403,'Não é possível adicionar esta pessoa.');
     g.invited=(g.invited||[]).filter(k=>k!==target);
+    if(g.members.length+g.invited.length>=12)fail(409,g.invited.length?'Este grupo aceita até 12 pessoas, contando os convites sem resposta. Cancele um convite para chamar outra pessoa.':'Este grupo aceita até 12 pessoas nesta prévia.');
+    if(g.members.some(k=>blocked(state,k,target)))fail(403,'Não é possível adicionar esta pessoa.');
     if(!g.members.includes(target)){
+      if(!entraLogo(state,mine,target)){
+        if(g.declined?.includes(target))fail(403,'Esta pessoa não aceitou o convite para este grupo.');
+        g.invited.push(target);
+        return { rt:{ kind:'chat_group_invite', key, group:true, members:[...g.members, target], targetKey:target } };
+      }
       g.members.push(target);
       g.joinedAfter ||= {};g.joinedAfter[target]=state.dms?.at(-1)?.id || null;
       g.joinedAt ||= {};
@@ -720,8 +741,8 @@ export function chatAction(state, me, body, upload) {
   }
   if(body.action==='chat_group_remove') {
     if(target===mine)fail(400,'Use Sair do grupo.');
-    const prevMembers = [...g.members];
-    g.members=g.members.filter(k=>k!==target);g.invited=g.invited.filter(k=>k!==target);g.admins=g.admins.filter(k=>k!==target);
+    const prevMembers = [...g.members, ...(g.invited || []).filter(k=>k===target)];
+    g.members=g.members.filter(k=>k!==target);g.invited=(g.invited || []).filter(k=>k!==target);g.admins=g.admins.filter(k=>k!==target);
     return { rt:{ kind:'chat_group_remove', key, group:true, members:prevMembers, removedKey:target } };
   }
   fail(400,'Ação desconhecida.');

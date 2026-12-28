@@ -262,9 +262,12 @@ test('grupos privados aceitam imagem, atualizacao, remocao e protegem acesso ao 
  assert.equal(chat.chatMedia(s, alice, av2.id), null);
 });
 
-// UTAC 037 — PENDÊNCIA (R18-C): até 91d2e84d (16/12) só se convidava para grupo quem já era contato, e com aceite.
-// O commit passou a adicionar qualquer pessoa, na hora. É decisão de produto/privacidade, não teste velho: fica todo até decidir.
-test('grupo: quem não é contato não pode ser adicionado (regra anterior a 91d2e84d)', { todo: 'UTAC 037: decidir se a regra «só contatos» volta (privacidade)' }, () => {
+// UTAC 037 deixou esta regra por decidir; UTAC 062 (D1, opção A) decidiu: contato entra logo, quem não é contato recebe convite.
+test('grupo: quem não é contato recebe um convite e só entra se aceitar', () => {
  const s={ accounts:[alice,bob,outsider], dms:[] };
- rejects(()=>act(s,alice,{action:'chat_group_create',name:'G',members:[key(outsider)]}),403);
+ const k=act(s,alice,{action:'chat_group_create',name:'G',members:[key(outsider)]}).rt.key, g=s.chatGroups.at(-1);
+ assert.deepEqual(g.members,[key(alice)]);
+ rejects(()=>send(s,outsider,bob,{toKey:k}),404);
+ act(s,outsider,{action:'chat_group_accept',key:k});
+ assert.deepEqual(g.members,[key(alice),key(outsider)]);
 });

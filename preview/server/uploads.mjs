@@ -174,6 +174,11 @@ export async function claimUploadedMedia(dataDir, userId, mediaId, allowedKinds 
   };
 }
 
+// Imagem enviada antes de o item existir (capa, foto, imagem de artigo): mesmo registro das enviadas em partes, para claimUploadedMedia.
+export function registerUpload(dataDir, userId, upload, now = Date.now()) {
+  return writeVideoJob(dataDir, { mediaId: upload.id, userId, kind: 'image', name: upload.name || '', mime: upload.type, originalBytes: upload.bytes.length, status: 'ready', progress: 100, createdAt: now, updatedAt: now, finishedAt: now });
+}
+
 export async function mediaProcessingState(dataDir, mediaId) {
   if (!dataDir || !UUID_RE.test(mediaId || '')) return null;
   const job = await readVideoJob(dataDir, mediaId);
