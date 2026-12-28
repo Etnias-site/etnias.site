@@ -51,16 +51,29 @@ function coverDraw(ctx,video,x,y,w,h){
 function startComposite(format){
  const canvas=$('#live-canvas');const portrait=format==='portrait';canvas.width=portrait?720:1280;canvas.height=portrait?1280:720;
  const ctx=canvas.getContext('2d');
- let audioCtx=null,dest=null;
+ let audioCtx=null,dest=null,compressor=null,hostGain=null;
  const stream=canvas.captureStream?canvas.captureStream(LIVE_FPS):null;if(!stream)throw Error('Este navegador não suporta transmissão ao vivo.');
  try{
   audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
   dest=audioCtx.createMediaStreamDestination();
-  const hostAudio=S.cameraStream.getAudioTracks().length?audioCtx.createMediaStreamSource(new MediaStream(S.cameraStream.getAudioTracks())):null;
-  hostAudio?.connect(dest);
+  compressor=audioCtx.createDynamicsCompressor();
+  compressor.threshold.setValueAtTime(-20,audioCtx.currentTime);
+  compressor.knee.setValueAtTime(18,audioCtx.currentTime);
+  compressor.ratio.setValueAtTime(4,audioCtx.currentTime);
+  compressor.attack.setValueAtTime(0.004,audioCtx.currentTime);
+  compressor.release.setValueAtTime(0.15,audioCtx.currentTime);
+  compressor.connect(dest);
+  const hostAudio=S.cameraStream.getAudioTracks().length?audioCtx.createMediaStreamSource(S.cameraStream):null;
+  if(hostAudio){
+   hostGain=audioCtx.createGain();
+   hostGain.gain.setValueAtTime(2.2,audioCtx.currentTime);
+   hostAudio.connect(hostGain);
+   hostGain.connect(compressor);
+  }
   dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
  }catch{S.cameraStream.getAudioTracks().forEach(t=>stream.addTrack(t));}
- comp={canvas,ctx,audioCtx,dest,stream,hostVideo:$('#live-preview'),guestVideo:null,guestSource:null,cameraOff:false,raf:0,portrait};
+ comp={canvas,ctx,audioCtx,dest,compressor,hostGain,stream,hostVideo:$('#live-preview'),guestStream:null,guestVideo:null,guestSource:null,guestGain:null,guestAudioTrackId:'',cameraOff:false,raf:0,portrait};
  const draw=()=>{if(!comp)return;const {width:W,height:H}=canvas;
   if(comp.guestVideo){if(portrait){coverDraw(ctx,comp.cameraOff?null:comp.hostVideo,0,0,W,H/2);coverDraw(ctx,comp.guestVideo,0,H/2,W,H/2);}else{coverDraw(ctx,comp.cameraOff?null:comp.hostVideo,0,0,W/2,H);coverDraw(ctx,comp.guestVideo,W/2,0,W/2,H);}}
   else coverDraw(ctx,comp.cameraOff?null:comp.hostVideo,0,0,W,H);
@@ -68,16 +81,38 @@ function startComposite(format){
  draw();return stream;
 }
 function compositeGuest(stream){
- if(!comp)return;if(comp.guestVideo){comp.guestVideo.srcObject=null;comp.guestVideo.remove();comp.guestSource?.disconnect();}
- if(!stream){comp.guestVideo=null;comp.guestSource=null;return;}
- // Quem transmite precisa OUVIR o convidado: o elemento toca com som (o cancelamento de eco do microfone atua sobre ele);
- // a mistura enviada ao público segue pela Web Audio, separada.
- // Visível no palco, na mesma metade em que aparece para o público: quem transmite vê o convidado, e o Android não pausa
- // vídeo escondido (o que deixava o quadro enviado só com quem transmite).
- const v=make('video','','live-guest-audio live-guest-tile');v.muted=false;v.playsInline=true;v.autoplay=true;v.srcObject=stream;($('#live-stage')||document.body).append(v);
- playWithSound(v,'Toque para ouvir o convidado');
- comp.guestVideo=v;if(stream.getAudioTracks().length){comp.guestSource=comp.audioCtx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));comp.guestSource.connect(comp.dest);}
- if(comp.audioCtx.state==='suspended')comp.audioCtx.resume().catch(()=>{});
+ if(!comp)return;
+ if(!stream){
+  if(comp.guestVideo){comp.guestVideo.srcObject=null;comp.guestVideo.remove();}
+  comp.guestSource?.disconnect();comp.guestGain?.disconnect();
+  comp.guestStream=null;comp.guestVideo=null;comp.guestSource=null;comp.guestGain=null;comp.guestAudioTrackId='';
+  return;
+ }
+ // Reaproveita o mesmo elemento <video> quando chegam a 2ª faixa (áudio/vídeo) do mesmo convidado,
+ // evitando destruir o sink WebRTC no Chrome/Android (crbug.com/933677) que deixava o convidado mudo.
+ if(comp.guestStream!==stream||!comp.guestVideo){
+  if(comp.guestVideo){comp.guestVideo.srcObject=null;comp.guestVideo.remove();}
+  comp.guestStream=stream;
+  const v=make('video','','live-guest-audio live-guest-tile');
+  v.muted=false;v.volume=1;v.playsInline=true;v.autoplay=true;v.srcObject=stream;
+  ($('#live-stage')||document.body).append(v);
+  comp.guestVideo=v;
+  playWithSound(v,'Toque para ouvir o convidado');
+ }else if(comp.guestVideo.paused){
+  playWithSound(comp.guestVideo,'Toque para ouvir o convidado');
+ }
+ const audioTrack=stream.getAudioTracks()[0]||null;
+ if(audioTrack&&comp.audioCtx&&comp.guestAudioTrackId!==audioTrack.id){
+  comp.guestSource?.disconnect();comp.guestGain?.disconnect();
+  comp.guestAudioTrackId=audioTrack.id;
+  // Conecta o MESMO stream já ancorado em comp.guestVideo.srcObject para o Chromium decodificar o áudio WebRTC.
+  comp.guestSource=comp.audioCtx.createMediaStreamSource(stream);
+  comp.guestGain=comp.audioCtx.createGain();
+  comp.guestGain.gain.setValueAtTime(2.2,comp.audioCtx.currentTime);
+  comp.guestSource.connect(comp.guestGain);
+  comp.guestGain.connect(comp.compressor||comp.dest);
+ }
+ if(comp.audioCtx?.state==='suspended')comp.audioCtx.resume().catch(()=>{});
 }
 function stopComposite(){document.querySelector('.live-unmute')?.remove();if(!comp)return;cancelAnimationFrame(comp.raf);compositeGuest(null);comp.stream.getTracks().forEach(t=>t.stop());comp.audioCtx?.close().catch(()=>{});comp=null;}
 
@@ -150,11 +185,12 @@ function paintRequests(view){
 // Toca com som; se o aparelho bloquear, mostra um botão para liberar em vez de ficar mudo em silêncio.
 function playWithSound(media,label){
  media.muted=false;
+ try{media.volume=1;}catch{}
  media.play().catch(()=>{
   media.muted=true;media.play().catch(()=>{});
   if(document.querySelector('.live-unmute'))return;
   const b=make('button',label,'opy-primary live-unmute');b.type='button';
-  b.onclick=()=>{all('video.live-guest-audio, #live-viewer video.live-main').forEach(m=>{m.muted=false;m.play().catch(()=>{});});b.remove();};
+  b.onclick=()=>{if(comp?.audioCtx?.state==='suspended')comp.audioCtx.resume().catch(()=>{});all('video.live-guest-audio, #live-viewer video.live-main').forEach(m=>{m.muted=false;try{m.volume=1;}catch{}m.play().catch(()=>{});});b.remove();};
   (document.querySelector('dialog[open]')||document.body).append(b);
  });
 }
@@ -308,7 +344,7 @@ async function openGuestPreview(view){
  const status=make('p',undefined,'preview-feedback');const row=make('div',undefined,'adm-dialog-actions');
  const cancel=make('button','Agora não','preview-secondary');cancel.type='button';cancel.onclick=()=>dlg.close();const go=make('button','Entrar com câmera e microfone','opy-primary');go.type='button';go.disabled=true;row.append(cancel,go);
  dlg.append(h,make('p','Você aparece ao lado de quem transmite. Pode sair quando quiser e voltar a só assistir.','chat-hint'),prev,l1,l2,status,row);dlg.addEventListener('close',()=>{if(!dlg.dataset.keep)dlg._stream?.getTracks().forEach(t=>t.stop());dlg.remove();});document.body.append(dlg);dlg.showModal();
- const open=async()=>{dlg._stream?.getTracks().forEach(t=>t.stop());try{dlg._stream=await navigator.mediaDevices.getUserMedia({video:camSel.value?{deviceId:{exact:camSel.value}}:{facingMode:'user'},audio:micSel.value?{deviceId:{exact:micSel.value}}:true});prev.srcObject=dlg._stream;go.disabled=false;status.textContent='';
+ const open=async()=>{dlg._stream?.getTracks().forEach(t=>t.stop());try{dlg._stream=await navigator.mediaDevices.getUserMedia({video:camSel.value?{deviceId:{exact:camSel.value}}:{facingMode:'user'},audio:micSel.value?{deviceId:{exact:micSel.value},echoCancellation:true,noiseSuppression:true,autoGainControl:true}:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});prev.srcObject=dlg._stream;go.disabled=false;status.textContent='';
    const devs=await navigator.mediaDevices.enumerateDevices();for(const [sel,kind] of [[camSel,'videoinput'],[micSel,'audioinput']]){const cur=sel.value;sel.replaceChildren(...devs.filter(d=>d.kind===kind).map((d,i)=>new Option(d.label||(kind==='videoinput'?'Câmera ':'Microfone ')+(i+1),d.deviceId)));if(cur)sel.value=cur;}}
   catch(e){status.textContent='Não foi possível abrir câmera e microfone. Permita o acesso e tente de novo.';go.disabled=true;}};
  camSel.onchange=open;micSel.onchange=open;await open();
