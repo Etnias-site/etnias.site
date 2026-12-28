@@ -76,7 +76,7 @@ jobs:
         run: |
           set +e -uo pipefail
           cat > "$RUNNER_TEMP/contagem.sh" <<'REMOTO'
-          docker exec -i casa-opy-opy-1 node --no-warnings - <<'CONTAR'
+          docker exec -i casa-opy-opy-1 timeout 90 node --max-old-space-size=512 --no-warnings - <<'CONTAR'
           const fs = require('node:fs'), path = require('node:path');
           const D = process.env.OPY_LOCAL_DATA_DIR || '/data', L = process.env.OPY_LEGACY_MEDIA_DIR || '';
           const banco = path.join(D, 'community.sqlite');
