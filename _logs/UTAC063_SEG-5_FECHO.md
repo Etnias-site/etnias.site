@@ -1,7 +1,7 @@
 # UTAC 063 — SEG-5: fecho
 
-**Estado: FECHADO em 28/12/2026.** Produção em `5bc6fb55` desde 28/12, 13h57 (run 52341185819). A `main` só difere desse commit em
-ficheiros que não são publicados. Horas locais.
+**Estado: FECHADO em 28/12/2026.** No fecho, produção em `5bc6fb55` desde 28/12, 13h57 (run 52341185819), e `main` em `1982bf42`, que só
+difere desse commit em ficheiros que não são publicados. O #190, que entrou a seguir, não é deste UTAC. Horas locais.
 
 O UTAC corrigiu os 8 pontos do Sprint 1 e os que apareceram no caminho, um tema por PR. Inclui o UTAC 066 (#188 e o ajuste de dados).
 
@@ -52,7 +52,7 @@ O passo, o ensaio e os scripts saíram no #189. O `medir-vps.yml` voltou a ser s
 | `/api/community` sem sessão | 401 |
 | Checks obrigatórios | 11 de 11 em cada PR |
 | `preview.js` | 399 527 B (limite 399 982 B) |
-| Fila do `deploy.yml` | vazia |
+| Fila do `deploy.yml`, antes do #190 | vazia |
 
 Testes novos em `tests/opy/`: `recuperacao-nova`, `contato-codigo`, `contato-codigo-email-confirmado`, `google-conta-existente`,
 `google-recuperacao-limites`, `repost-original`, `foto-antiga`, `conversas-grupo`, `utac063-conta-trocada`, `utac063-especie-video`,
