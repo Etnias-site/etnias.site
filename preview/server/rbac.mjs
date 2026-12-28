@@ -9,7 +9,8 @@ export const ADMIN_LEVELS = [
   { id: 'moderator', label: 'Moderador', rank: 3, description: 'Moderação, análise de denúncias, advertências e suspensões autorizadas.' },
   { id: 'analyst', label: 'Analista', rank: 2, description: 'Análise de solicitações de criação, pedido de correções e emissão de parecer.' },
   { id: 'marketing_manager', label: 'Gestor de Marketing', rank: 2, description: 'Profissional da organização Etnias.site dedicado à gestão comercial do Mercado (lojas, produtos, divulgadores, comissões e campanhas).' },
-  { id: 'support', label: 'Suporte', rank: 1, description: 'Atendimento, consulta de solicitações e acompanhamento de correções.' }
+  { id: 'support', label: 'Suporte', rank: 1, description: 'Atendimento, consulta de solicitações e acompanhamento de correções.' },
+  { id: 'parceiro', label: 'Parceiro', rank: 1, description: 'Parceiro autorizado exclusivamente para gerenciar Fotógrafos Indígenas (aprovar usuários, aprovar fotografias e organizar a galeria), sem acesso ao chat interno nem às demais abas administrativas.' }
 ];
 
 export const ADMIN_PERMISSION_GROUPS = [
@@ -169,6 +170,14 @@ export const ADMIN_PERMISSION_GROUPS = [
       { id: 'shipping_settings', label: 'Configurar integração OAuth 2.0 Melhor Envio (Sandbox/Produção) e webhooks' },
       { id: 'shipping_audit', label: 'Consultar logs de webhooks, fila de reprocessamento e auditoria logística' }
     ]
+  },
+  {
+    id: 'fotografos',
+    label: 'M. Fotógrafos Indígenas (Parceiro)',
+    items: [
+      { id: 'fotografos_view', label: 'Acessar painel administrativo de Fotógrafos Indígenas' },
+      { id: 'fotografos_manage', label: 'Aceitar/recusar fotógrafos, aprovar fotografias e organizar categorias' }
+    ]
   }
 ];
 
@@ -192,7 +201,8 @@ export const LEVEL_PRESETS = {
     'org_view', 'org_members_manage', 'org_structure_manage', 'org_public_manage', 'org_invites_manage', 'org_audit_view',
     'sounds_view', 'sounds_manage',
     'payments_view', 'payments_review', 'payments_confirm', 'payments_refund', 'payments_reconcile', 'payments_commissions', 'payments_payout_request', 'payments_payout_approve', 'payments_payout_execute', 'payments_audit', 'payments_settings',
-    'shipping_view', 'shipping_manage', 'shipping_settings', 'shipping_audit'
+    'shipping_view', 'shipping_manage', 'shipping_settings', 'shipping_audit',
+    'fotografos_view', 'fotografos_manage'
   ]),
   moderator: permsFrom([
     'pages_view',
@@ -223,6 +233,9 @@ export const LEVEL_PRESETS = {
     'blogs_view',
     'communities_view',
     'market_view', 'market_stores_view', 'market_products_view'
+  ]),
+  parceiro: permsFrom([
+    'fotografos_view', 'fotografos_manage'
   ])
 };
 
