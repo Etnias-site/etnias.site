@@ -18,6 +18,7 @@ function cenario(...contas) {
   state.accounts = structuredClone(contas);
   state.dms = [];
   const [dono, ...resto] = contas;
+  state.friends = { [key(dono)]: [ana, bia, caio, davi].map(key) }; // contatos entram logo no grupo (UTAC 063)
   const gk = chatAction(state, dono, { action: 'chat_group_create', name: 'Roda', members: resto.map(key) }).rt.key;
   return { state, gk, g: state.chatGroups[0], conv: chatChannel(groupConversationId(gk)) };
 }
@@ -221,6 +222,7 @@ test('E2E: do pedido HTTP ao provedor, o texto antigo não segue para quem entro
     const reg = async n => { const r = await srv.api({ action: 'register', name: `Pessoa ${n}`, username: `grp_${n}`, googleKey: `${n}@example.com`, password: 'Password123!', acceptTerms: true }); assert.equal(r.status, 200); return { id: r.data.me.id, cookie: r.cookie }; };
     const a = await reg('a'), b = await reg('b'), c = await reg('c');
     const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.data).slice(0, 200)); return r.data; };
+    for (const x of [b, c]) { ok(await srv.api({ action: 'follow', authorKey: `id:${x.id}` }, { cookie: a.cookie })); ok(await srv.api({ action: 'follow', authorKey: `id:${a.id}` }, { cookie: x.cookie })); }
     ok(await srv.api({ action: 'chat_group_create', name: 'Roda', members: [`id:${b.id}`] }, { cookie: a.cookie }));
     const estado = JSON.parse(await srv.file()), gk = `group:${estado.chatGroups[0].id}`;
     const { message } = ok(await srv.api({ action: 'dm', toKey: gk, text: 'ANTIGO', chatDelta: true }, { cookie: a.cookie }));

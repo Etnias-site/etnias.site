@@ -200,7 +200,7 @@ export function purgeAccount(state, accountId) {
     if (c.requestAnswers) { delete c.requestAnswers[me]; delete c.requestAnswers[accountId]; }
   }
   for (const g of state.chatGroups || []) {
-    for (const f of ['members', 'admins', 'invited']) if (Array.isArray(g[f])) g[f] = withoutId(g[f], me);
+    for (const f of ['members', 'admins', 'invited', 'declined']) if (Array.isArray(g[f])) g[f] = withoutId(g[f], me);
     for (const f of ['joinedAt', 'joinedAfter']) if (g[f]) delete g[f][me];
   }
   // Relações nos dois sentidos.
