@@ -1882,4 +1882,19 @@ window.OpyConexao={
 // Monta quem chega em segundo: com S.state o render() já passou, monta-se aqui; sem S.state o render() ainda vem e monta ele
 // (não montar antes: a faixa de stories do telemóvel desenha-se com o snapshot e mais nada a repinta).
 if($('#conexao-app')){watchStall();if(S.state)mount();}
+// Atualiza o ícone de Recursos na barra superior para vencer o cache antigo (?v=20261129a) no celular e PC.
+(function refreshRecursosIcon(){
+ const NEW_SRC='/assets/opy/icons/nav-recursos.png?v=20261228b';
+ const swap=()=>{
+  document.querySelectorAll('img[src*="/assets/opy/icons/nav-recursos.png"]').forEach(im=>{
+   if(!String(im.getAttribute('src')||'').includes('v=20261228b'))im.src=NEW_SRC;
+  });
+ };
+ swap();
+ if(typeof MutationObserver==='function'&&document.body){
+  const mo=new MutationObserver(()=>swap());
+  mo.observe(document.body,{childList:true,subtree:true});
+  setTimeout(()=>mo.disconnect(),8000);
+ }
+})();
 })();
