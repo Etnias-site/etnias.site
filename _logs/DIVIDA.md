@@ -183,6 +183,13 @@ PR #145 → `628481be`, no ar. Detalhe e testes: `_logs/UTAC059_SEG-1.md`.
 
 O check `performance` ainda não consta dos obrigatórios da main.
 
+## UTAC 063 — dívida declarada (28/12/2026)
+
+| ID | Descrição | Origem | Severidade | Estado |
+|---|---|---|---|---|
+| D-063-1 | O check `navegador` (testes num Chrome real em cada PR) ainda só avisa | 063 SEG-5 | baixa | aberta — torná-lo obrigatório, no ruleset, é decisão do operador |
+| D-063-2 | `tests/opy/privacidade.mjs` falha se a janela de 30 s virar entre dois códigos gerados; o servidor está certo | 042.7.7 SEG-5, 063 | baixa | aberta — mudar um teste existente pede commit assinado |
+
 ## Auditoria pré-existente
 
 - `tests/opy/lgpd.mjs` › «páginas legais são públicas…» falha em `origin/main` sem `preview/dist` exportado.
