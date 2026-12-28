@@ -1403,6 +1403,103 @@ async function renderProfilePhotosManager(slot){
  }
 }
 
+function openProfileShareModal(person){
+ if(!person)return;
+ document.querySelectorAll('dialog.pf-share-dialog').forEach(d=>{try{d.close();}catch{}d.remove();});
+ const key=person.key||(S.state?.me?.id?'id:'+S.state.me.id:'');
+ const url=`${location.origin}/perfil/?u=${encodeURIComponent(key)}`;
+ const qrPayload=`${location.origin}/perfil/?u=${key}`;
+ const dlg=make('dialog',undefined,'opy-dialog pf-share-dialog');
+ const hd=make('div',undefined,'opy-dialog-heading');
+ hd.append(make('h2','Compartilhar perfil'));
+ const closeB=button('✕',()=>dlg.close(),hd);
+ closeB.className='pf-share-close';closeB.setAttribute('aria-label','Fechar');
+
+ const who=make('div',undefined,'pf-share-who');
+ who.append(
+  make('strong',person.name||person.username||'Perfil no Etnias'),
+  person.username?make('span','@'+person.username,'pf-share-handle'):make('span','Etnias.site','pf-share-handle')
+ );
+
+ const qrWrap=make('div',undefined,'pf-qr-frame');
+ let qrSvg=null;
+ if(window.OpyEvents?.qrSvgNode){
+  qrSvg=window.OpyEvents.qrSvgNode(qrPayload,220);
+  qrWrap.append(qrSvg);
+ }else{
+  qrWrap.append(make('p','QR Code indisponível nesta tela. Use o link abaixo.','pf-share-note'));
+ }
+ const qrCap=make('p','Aponte a câmera do celular para abrir este perfil no Etnias.site','pf-share-note');
+
+ const linkRow=make('div',undefined,'pf-share-link-row');
+ const inp=make('input',undefined,'pf-share-url');
+ inp.type='text';inp.readOnly=true;inp.value=url;inp.setAttribute('aria-label','Link do perfil');
+ inp.onclick=()=>inp.select();
+ linkRow.append(inp);
+
+ const acts=make('div',undefined,'pf-share-acts');
+ const copyBtn=button('🔗 Copiar link',async()=>{
+  let ok=false;
+  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);ok=true;}}catch{}
+  if(!ok){try{inp.select();ok=document.execCommand('copy');}catch{}}
+  copyBtn.textContent=ok?'✓ Link copiado!':'🔗 Selecione acima';
+  toast(ok?'Link do perfil copiado!':'Copie o link acima.');
+  setTimeout(()=>{copyBtn.textContent='🔗 Copiar link';},2200);
+ },acts);
+ copyBtn.className='pf-pill pf-pill-green';
+
+ if(qrSvg){
+  const dlBtn=button('📥 Baixar QR Code',async()=>{
+   try{
+    const W=600,H=740,cv=document.createElement('canvas');
+    cv.width=W;cv.height=H;
+    const ctx=cv.getContext('2d');
+    ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#1d4d32';ctx.fillRect(0,0,W,12);
+    const clone=qrSvg.cloneNode(true);
+    clone.setAttribute('xmlns','http://www.w3.org/2000/svg');
+    clone.setAttribute('width','440');clone.setAttribute('height','440');
+    const svgUrl='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(clone));
+    const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=svgUrl;});
+    ctx.drawImage(img,80,76,440,440);
+    ctx.fillStyle='#141816';ctx.textAlign='center';
+    ctx.font='bold 30px system-ui,-apple-system,sans-serif';
+    ctx.fillText(String(person.name||'Perfil Etnias').slice(0,34),W/2,576);
+    ctx.fillStyle='#1d4d32';ctx.font='600 22px system-ui,-apple-system,sans-serif';
+    ctx.fillText(person.username?'@'+person.username:'etnias.site',W/2,616);
+    ctx.fillStyle='#5c6660';ctx.font='600 18px system-ui,-apple-system,sans-serif';
+    ctx.fillText('Escaneie para abrir no Etnias.site',W/2,676);
+    const blob=await new Promise(ok=>cv.toBlob(ok,'image/png'));
+    if(!blob)return;
+    const slug=String(person.username||person.name||'perfil').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'perfil';
+    const fname=`etnias-qr-${slug}.png`;
+    const file=new File([blob],fname,{type:'image/png'});
+    if(navigator.canShare?.({files:[file]})&&window.matchMedia?.('(pointer:coarse)')?.matches){
+     try{await navigator.share({title:`${person.name} · Etnias`,text:url,files:[file]});return;}catch{}
+    }
+    const u=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=u;a.download=fname;document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),2000);
+    toast('QR Code do perfil salvo!');
+   }catch{toast('Não foi possível baixar o QR Code.',true);}
+  },acts);
+  dlBtn.className='pf-pill pf-pill-brown';
+ }
+
+ if(navigator.share){
+  const natBtn=button('📤 Enviar',async()=>{
+   try{await navigator.share({title:`${person.name||'Perfil'} · Etnias`,text:`Veja o perfil de ${person.name||'este usuário'} no Etnias.site`,url});}catch{}
+  },acts);
+  natBtn.className='pf-pill pf-pill-line';
+ }
+
+ dlg.append(hd,who,qrWrap,qrCap,linkRow,acts);
+ dlg.addEventListener('close',()=>dlg.remove());
+ dlg.addEventListener('click',ev=>{if(ev.target===dlg)dlg.close();});
+ document.body.append(dlg);
+ dlg.showModal();
+}
+
 // Helper: Botões no topo de /conta/ e /perfil/
 function renderProfileActions(person,own,actions){
  if(!actions)return;
@@ -1450,6 +1547,9 @@ function renderProfileActions(person,own,actions){
   },actions);
   favB.className='pf-pill pf-pill-line';favB.setAttribute('aria-label',person.isFavorite?'Favoritado':'Favoritar');favB.title=person.isFavorite?'Favoritado':'Favoritar';favB.setAttribute('aria-pressed',String(!!person.isFavorite));
  }
+ const shareB=button('QR / Link',()=>openProfileShareModal(person),actions);
+ shareB.className='pf-pill pf-pill-line';
+ shareB.title='Compartilhar perfil por QR Code ou link';
 }
 
 // Helper: Cartões na lateral de /conta/ e /perfil/ (galeria 3 fotos + participação no Conexão + interesses/cidade/visitas)
