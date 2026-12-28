@@ -847,6 +847,31 @@
       permBox.append(permRow);
       form.append(permBox);
 
+      // Alertas territoriais por E-mail e WhatsApp (administradores, lideranças e operadores)
+      const alertBox = el('div', undefined, 'gf-form-section');
+      alertBox.append(
+        el('strong', '🔔 Alertas de Denúncias no Território (E-mail e WhatsApp)'),
+        el('small', 'Quando sair uma denúncia na região vinculada, esta pessoa receberá um aviso automático por e-mail e/ou WhatsApp.', 'adm-muted')
+      );
+      const alertGrid = el('div', undefined, 'adm-form-grid');
+      const lAlertEm = el('label', 'E-mail para alertas (opcional — usa o da conta se vazio)');
+      const iAlertEm = el('input');
+      iAlertEm.type = 'email'; iAlertEm.maxLength = 120; iAlertEm.placeholder = 'operador@exemplo.org';
+      iAlertEm.value = cur.alertEmail || '';
+      lAlertEm.append(iAlertEm);
+      const lAlertWa = el('label', 'WhatsApp para alertas com DDD (opcional — usa o da conta se vazio)');
+      const iAlertWa = el('input');
+      iAlertWa.type = 'tel'; iAlertWa.maxLength = 30; iAlertWa.placeholder = '(91) 98888-7777';
+      iAlertWa.value = cur.alertWhatsapp || '';
+      lAlertWa.append(iAlertWa);
+      alertGrid.append(lAlertEm, lAlertWa);
+      const alertChks = el('div', undefined, 'adm-filter-bar');
+      const cNotifEm = mkCheck('📧 Receber alertas por E-mail', cur.notificarEmail !== false);
+      const cNotifWa = mkCheck('💬 Receber alertas por WhatsApp', cur.notificarWhatsapp !== false);
+      alertChks.append(cNotifEm.lbl, cNotifWa.lbl);
+      alertBox.append(alertGrid, alertChks);
+      form.append(alertBox);
+
       const sb = el('button', cur.id ? 'Salvar alterações' : 'Autorizar no Guardião', 'adm-btn is-primary');
       sb.type = 'submit';
       form.append(sb);
@@ -863,6 +888,10 @@
           povoId: sPovo.value,
           organizacaoId: sOrg.value,
           areaResponsabilidade: iArea.value.trim(),
+          alertEmail: iAlertEm.value.trim(),
+          alertWhatsapp: iAlertWa.value.trim(),
+          notificarEmail: cNotifEm.cb.checked,
+          notificarWhatsapp: cNotifWa.cb.checked,
           status: sSt.value,
           territoriosIds: [...selectedTerrIds],
           permissoes: {
@@ -921,7 +950,7 @@
             }
             return [
               el('strong', `${m.nomeCompleto}${m.username ? ` (@${m.username})` : ''}`),
-              m.funcao === 'lideranca' ? 'Liderança territorial' : 'Agente territorial',
+              `${m.funcao === 'lideranca' ? 'Liderança territorial' : 'Agente territorial'}${m.notificarEmail !== false && m.alertEmail ? ' · 📧' : ''}${m.notificarWhatsapp !== false && m.alertWhatsapp ? ' · 💬' : ''}`,
               m.povoNome || '—',
               tNames,
               pill(sm.label, sm.cls),
