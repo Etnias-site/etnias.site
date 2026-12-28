@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ffmpegAvailable, transcodeStats, transcodeQueueLength } from './transcode.mjs';
-import { orphanMediaIds } from './post-media.mjs';
+import { retirarPublicacao } from './post-media.mjs';
 import { activeTeamEntry, effectiveLevel, isEnvAdmin } from './rbac.mjs';
 
 export const momentosAdminActions = ['admin_momentos_config', 'admin_momentos_moderate'];
@@ -233,9 +233,8 @@ export function momentosAdminAction(state, actor, body, env = process.env, now =
       delete post.momentoHidden;
       logMomento(state, actor, 'Momento restaurado', post.author, reason);
     } else {
-      state.posts = (state.posts || []).filter(p => p.id !== post.id);
+      const removedIds = retirarPublicacao(state, post);
       logMomento(state, actor, 'Momento removido', post.author, reason);
-      const removedIds = orphanMediaIds(post, state.posts);
       for (const r of state.postReports || []) {
         if (r.postId === post.id) {
           state.adminResolutions ||= {};

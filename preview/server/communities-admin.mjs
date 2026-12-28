@@ -4,7 +4,7 @@
 // estatísticas por período (dia/semana/mês/ano/tudo), equipe/permissões centrais, configurações gerais (11 áreas) e histórico de auditoria.
 import { randomUUID } from 'node:crypto';
 import { capAdminLog } from './caps.mjs';
-import { orphanMediaIds } from './post-media.mjs';
+import { retirarPublicacao } from './post-media.mjs';
 import { ADMIN_PERMISSION_GROUPS, activeTeamEntry, hasPerm, requirePerm, teamView } from './rbac.mjs';
 
 export const opyCommunitiesAdminActions = [
@@ -675,9 +675,7 @@ export function opyCommunitiesAdminAction(state, actor, body, env = process.env,
       const post = (state.posts || []).find(p => p.id === String(body.postId || '') && p.communityId);
       if (!post) fail(404, 'Publicação de comunidade não encontrada.');
       const c = list.find(x => x.id === post.communityId);
-      const remaining = state.posts.filter(p => p.id !== post.id);
-      const removedIds = orphanMediaIds(post, remaining);
-      state.posts = remaining;
+      const removedIds = retirarPublicacao(state, post);
       if (c && c.pinnedPostId === post.id) delete c.pinnedPostId;
       recordCommunityAudit(state, actor, 'Publicação removida pela administração', post.communityId, c?.name || 'Comunidade', 'removida', reason, {
         operationType: 'gerenciamento',

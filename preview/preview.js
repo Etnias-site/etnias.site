@@ -1023,7 +1023,7 @@ function renderPost(post, communityContext=null){
  if(post.repostOf){
   const orig=post.repostOf;const rep=make('div',undefined,'post-repost-card');
   const repHead=make('div',undefined,'post-repost-head');
-  const origBtn=make('button','🔁 '+orig.author,'author-name-btn');origBtn.type='button';origBtn.onclick=()=>openProfile(orig.authorKey||`name:${orig.author}`,orig.author,orig.avatar||'');
+  const origBtn=make(orig.removed?'span':'button','🔁 '+orig.author,orig.removed?'':'author-name-btn');if(!orig.removed){origBtn.type='button';origBtn.onclick=()=>openProfile(orig.authorKey||`name:${orig.author}`,orig.author,orig.avatar||'');}
   repHead.append(origBtn,make('small',date(orig.createdAt)));rep.append(repHead);
   appendPostBody(orig,rep);card.append(rep);
  }
@@ -3033,7 +3033,7 @@ function bindWelcome(){
  const presetUser=qs.get('user');if(presetUser&&$('#login-username')){$('#login-username').value=presetUser.slice(0,80);show('login');setTimeout(()=>$('#login-password')?.focus(),50);}
  const authErr=qs.get('auth_error');
  if(authErr){
-  const msgs={google_indisponivel:'O login com Google ainda não está habilitado neste servidor.',google_cancelado:'Login com Google cancelado.',google_estado_invalido:'Sessão do Google expirada. Tente novamente.',google_token_falhou:'Não foi possível validar o acesso com o Google.',google_token_invalido:'Token do Google inválido.',google_email_nao_verificado:'Sua conta Google precisa ter um e-mail verificado.',google_conexao:'Falha de conexão com o Google. Tente novamente.',conta_suspensa:'Esta conta está suspensa.',limite_contas:'Limite de contas atingido neste servidor.'};
+  const msgs={google_indisponivel:'O login com Google ainda não está habilitado neste servidor.',google_cancelado:'Login com Google cancelado.',google_estado_invalido:'Sessão do Google expirada. Tente novamente.',google_token_falhou:'Não foi possível validar o acesso com o Google.',google_token_invalido:'Token do Google inválido.',google_email_nao_verificado:'Sua conta Google precisa ter um e-mail verificado.',google_confirme_email:'Já existe uma conta com este e-mail, ainda não confirmado. Toque em «Recuperar senha», use o código enviado por e-mail e depois entre com o Google.',google_conexao:'Falha de conexão com o Google. Tente novamente.',conta_suspensa:'Esta conta está suspensa.',limite_contas:'Limite de contas atingido neste servidor.'};
   showWelcomeError(msgs[authErr]||'Não foi possível concluir a autenticação.');
  }
  if(qs.get('twofa')&&twofa){twofaChallenge=qs.get('twofa');show('2fa');setTimeout(()=>$('#login-2fa-code')?.focus(),50);}

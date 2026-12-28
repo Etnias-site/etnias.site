@@ -31,7 +31,7 @@ import { providerConfigured, eligibleForRecovery, contactOf, issueCode, checkCod
 import { whatsappAdminActions, handleWhatsAppAdminAction, sendWahaText, wahaConfigured } from './whatsapp.mjs';
 import { normalizePhone, validCountry, legacyPhoneToE164, COUNTRIES } from './phone.mjs';
 import { publicBrandingView, publicBrandingMediaIds } from './auth-branding.mjs';
-import { googleAuthConfig, startGoogleAuth, handleGoogleCallback } from './google-auth.mjs';
+import { emailConfirmed, googleAuthConfig, startGoogleAuth, handleGoogleCallback } from './google-auth.mjs';
 import { recordConsent, sensitiveChange, purgeAccount, dueForPurge, TERMS_VERSION } from './lgpd.mjs';
 
 import { chatActions, chatSnapshot, chatUnreadCount, chatAction, chatMedia, recordTypingEphemeral } from './chat.mjs';
@@ -51,7 +51,7 @@ import { plainText } from './plain-text.mjs';
 import { sanitizeBody } from './sanitize.mjs';
 import { mp4Seconds, MAX_VIDEO_SECONDS } from './video-meta.mjs';
 import { linkPreview, linkImage } from './link-preview.mjs';
-import { postMediaIds, orphanMediaIds, findPostMedia } from './post-media.mjs';
+import { postMediaIds, findPostMedia, repostSemOriginal, retirarPublicacao } from './post-media.mjs';
 import { planActions, planAction, plansView, planOf, planBadge, decidePlanRequest, decideVerification, userGamificationView, awardMissionPoints } from './planos.mjs';
 import { boostActions, boostAction, sponsoredFor, financeView, settleBoosts } from './impulsos.mjs';
 import { areaView } from './areas.mjs';
@@ -419,6 +419,8 @@ function projectPost(p, me, state, ctx) {
   // post: se ficasse com o pai oculto, era órfã e a UI (que só renderiza respostas debaixo do pai) escondia o
   // texto de OUTRA pessoa — efeito colateral medido e aqui fechado.
   const comentariosOcultos = new Set((p.comments || []).filter(c => ctx.hiddenKeys.has(c.authorKey)).map(c => c.id));
+  // Conta desativada volta: o repost só troca a cópia pelo aviso ao ler, sem apagar nada.
+  const rep = ctx.hiddenKeys.has(p.repostOf?.authorKey) ? repostSemOriginal(p.repostOf) : p.repostOf;
   // F1 (Ronda 4): o bloco da live no feed também não nomeia o convidado que pediu exclusão/desativou a conta.
   const liveProj = projectLive(p);
   if (liveProj && p.live?.guest?.userId && ctx.hiddenKeys.has(`id:${p.live.guest.userId}`)) liveProj.guest = '';
@@ -432,7 +434,7 @@ function projectPost(p, me, state, ctx) {
     communityVisibility: p.communityVisibility || 'public', communityApproval: p.communityApproval || '', communityHidden: !!p.communityHidden,
     audience: p.audience, feeling: p.feeling || '', bgColor: p.bgColor || '', own: p.authorId === me.id,
     shares: p.shares || 0,
-    repostOf: p.repostOf ? { ...p.repostOf, avatar: repostAvatar(p.repostOf, state, ctx), media: mapMedia(p.repostOf.media), file: mapMedia(p.repostOf.file), audio: mapMedia(p.repostOf.audio), images: p.repostOf.photos?.length > 1 ? p.repostOf.photos.map(m => `/api/media?id=${m.id}`) : p.repostOf.images || [], photos: undefined } : null,
+    repostOf: rep ? { ...rep, avatar: repostAvatar(rep, state, ctx), media: mapMedia(rep.media), file: mapMedia(rep.file), audio: mapMedia(rep.audio), images: rep.photos?.length > 1 ? rep.photos.map(m => `/api/media?id=${m.id}`) : rep.images || [], photos: undefined } : null,
     reactions: Object.fromEntries(ctx.reactionIds.map(r => [r, Object.values(p.reactions || {}).filter(v => v === r).length])), reaction: p.reactions?.[me.id] || '',
     reactedBy: reactorNames(p, me, ctx),
     // P1-3 (UTAC UX-FIX): durante os 30 dias de carência a conta continua na base (a exclusão tem de ser reversível),
@@ -1215,7 +1217,7 @@ export default async function handler(req, res) {
         let named = story?.media || null;
         if (!named) {
           const post = postsWithMedia(state, id).find(p => visible(p, me, state));
-          const postVisivel = post && { ...post, comments: (post.comments || []).filter(c => !hidden.has(c.authorKey)) };
+          const postVisivel = post && { ...post, repostOf: hidden.has(post.repostOf?.authorKey) ? null : post.repostOf, comments: (post.comments || []).filter(c => !hidden.has(c.authorKey)) };
           const profileOwner = (state.accounts || []).find(a => (a.avatarId === id || a.coverId === id) && (a.id === me.id || !hidden.has(`id:${a.id}`)));
           const brandingAsset = publicBrandingMediaIds(state, { includeDraft: roleOf(account) === 'admin' }).has(id);
           const campaignAsset = (state.feedCampaigns || []).some(c => c.mediaId === id && (c.active !== false || roleOf(account) === 'admin'));
@@ -1334,7 +1336,9 @@ export default async function handler(req, res) {
         const a = accountsOf(state).find(x => x.id === found.id); if (!a) return;
         outcome = checkCode(a, 'recover', body.code, secret);
         if (outcome !== 'ok') return;
+        if (!emailConfirmed(a)) delete a.googleSub; // como em recovery_confirm
         a.password = hashed; delete a.legacyPassword; delete a.mustChangePassword; delete a.tempPasswordExpiresAt; a.sessions = []; a.contactVerified = true; a.passwordChangedAt = Date.now();
+        if (contactOf(a)?.channel === 'email') a.emailVerifiedAt = Date.now();
       });
       if (outcome !== 'ok') fail(400, 'Código inválido ou vencido. Peça um código novo.');
       return res.end(JSON.stringify({ ok: true }));
@@ -1380,7 +1384,9 @@ export default async function handler(req, res) {
         delete acc.mustChangePassword;
         delete acc.tempPasswordExpiresAt;
         acc.sessions = [];
-        acc.contactVerified = true;
+        // Primeira prova deste e-mail: a ligação Google que a conta tinha pode ser de outra pessoa.
+        if (channel === 'email' && !emailConfirmed(acc)) delete acc.googleSub;
+        // Confirma só o canal usado.
         if (channel === 'email') acc.emailVerifiedAt = Date.now();
         if (channel === 'whatsapp') acc.phoneVerifiedAt = Date.now();
         acc.passwordChangedAt = Date.now();
@@ -2437,9 +2443,7 @@ export default async function handler(req, res) {
           const staff = post.authorId !== me.id && roleOf(currentAccount);
           if (post.authorId !== me.id && !staff) fail(403, 'Somente quem publicou pode excluir esta publicação.');
           if (staff) adminLog(state, currentAccount, 'Publicação excluída pela moderação', post.author, text(String(body.reason || ''), 300, false), { postId: post.id, excerpt: (post.text || 'Publicação com mídia').slice(0, 280) });
-          const remaining = state.posts.filter(p => p.id !== post.id);
-          removedIds = [...orphanMediaIds(post, remaining), ...commentMediaIds(post.comments)];
-          state.posts = remaining; break;
+          removedIds = [...retirarPublicacao(state, post), ...commentMediaIds(post.comments)]; break;
         }
         case 'join': {
           ensureCommunities(state);
