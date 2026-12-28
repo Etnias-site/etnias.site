@@ -388,9 +388,9 @@ export function biomasCruzamento(state, filtros = {}, me = null, now = Date.now(
   const b = ensureBiomas(state, now);
   const biomaF = cleanStr(filtros.bioma, 40);
   const terraF = cleanStr(filtros.terraId, 80);
-  const especiesAtivas = b.especies.filter(e => e.status !== 'rejeitado');
+  const especiesAtivas = b.especies.filter(e => e.status === 'aprovado');
   const denuncias = ((state.guardiao && state.guardiao.denuncias) || []).filter(d => {
-    if (!d || d.status === 'rejeitado') return false;
+    if (!d || !['aprovado', 'verificado'].includes(d.status)) return false;
     if (terraF && d.terraId !== terraF) return false;
     if (biomaF && detectarBioma(d.latitude, d.longitude) !== biomaF) return false;
     return true;
@@ -500,7 +500,7 @@ export function sugerirEspeciesIA(state, body = {}, now = Date.now()) {
     poolMap.set(normText(item.nomePopular), item);
   }
   for (const esp of b.especies) {
-    if (esp.status === 'rejeitado' || esp.conhecimentoTradicionalProtegido) continue;
+    if (esp.status !== 'aprovado' || esp.conhecimentoTradicionalProtegido) continue;
     const key = normText(esp.nomePopular);
     if (!poolMap.has(key)) {
       poolMap.set(key, {
