@@ -16,13 +16,14 @@ async function pagina(t, quem, caminho, pronto, { largura = 1280, perdida } = {}
   let pedidos = 0; if (perdida) await pg.route(u => u.href.includes(perdida), r => { pedidos++; return r.fulfill({ status: 404, body: '' }); });
   await pg.goto(m.s.base + caminho); await pg.locator(pronto).first().waitFor({ state: 'attached', timeout: 15000 });
   await pg.locator('#opy-rum-banner').getByRole('button', { name: 'Agora não' }).click({ timeout: 2500 }).catch(() => {});
-  const visor = () => pg.evaluate(() => { const d = document.querySelector('#opy-lightbox'), i = d?.querySelector('img'); return d?.open ? { src: i.getAttribute('src'), carregou: i.naturalWidth > 0, legenda: d.querySelector('.opy-lightbox-caption').textContent } : null; });
-  return { pg, erros, visor, pedidos: () => pedidos, abriu: async (src, legenda) => { await ate(async () => (await visor())?.carregou, 4000); assert.deepEqual(await visor(), { src, carregou: true, legenda }); } };
+  const visor = () => pg.evaluate(() => { const d = document.querySelector('#opy-lightbox'), i = d?.querySelector('img'); return d?.open ? { src: i.getAttribute('src'), carregou: i.naturalWidth > 0, legenda: d.querySelector('.opy-lightbox-caption').textContent, alt: i.alt } : null; });
+  return { pg, erros, visor, pedidos: () => pedidos, abriu: async (src, legenda) => { await ate(async () => (await visor())?.carregou, 4000); assert.deepEqual(await visor(), { src, carregou: true, legenda, alt: `Imagem ${legenda.replace(' / ', ' de ') || '1 de 1'} de ana` }); } };
 }
 const perfil = n => '/perfil/?u=' + encodeURIComponent(m.id[n]), ampliar = p => p.pg.locator('.pf-avatar').getByRole('button', { name: 'Ampliar foto' });
 
 for (const largura of [390, 1280]) test(`foto grande: clicar e Enter abrem a foto de outra pessoa (${largura} px)`, async t => {
   const p = await pagina(t, 'beto', perfil('ana'), '.pf-avatar img', { largura });
+  assert.ok(await p.pg.evaluate(() => { const caixa = s => JSON.stringify(document.querySelector(s)?.getBoundingClientRect()); return caixa('.pf-avatar-open') === caixa('.pf-avatar img'); }), 'a foto toda é clicável, não só o miolo');
   await p.pg.locator('.pf-avatar img').click({ force: true, timeout: 4000 }); await p.abriu(fotos[0], '');
   await p.pg.keyboard.press('Escape'); assert.equal(await p.visor(), null); await ampliar(p).focus({ timeout: 3000 }); await p.pg.keyboard.press('Enter'); await p.abriu(fotos[0], '');
   await p.pg.keyboard.press('Escape'); assert.ok(await p.pg.evaluate(() => document.activeElement.matches('.pf-avatar-open')), 'fechar devolve o foco à foto'); assert.deepEqual(p.erros, []);
