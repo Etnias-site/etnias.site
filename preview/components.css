@@ -895,3 +895,5 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
 .gf-admin-thumb-item{position:relative;width:82px;height:82px;border-radius:8px;overflow:hidden;border:1px solid var(--color-border,#cbd5e1)}
 .gf-admin-thumb-item img{width:100%;height:100%;object-fit:cover;display:block}
 @media (max-width:760px){.gf-admin-edit-grid{grid-template-columns:1fr}}
+.org-acc-wrap{display:flex;flex-direction:column;gap:6px;width:100%}
+.org-acc-wrap input,.org-acc-wrap select{width:100%;box-sizing:border-box}
