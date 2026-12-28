@@ -69,6 +69,8 @@ test('sem rede: a recusa do servidor não fica a repetir-se', async t => {
 
 test('sem rede: servidor cheio ou avariado não perde a mensagem nem a repete sem pausa', async t => {
   const p = await par(t, 8); await p.abre(); let vezes = 0;
+  // A rede acabou de voltar: só essa vez dispensa a pausa.
+  await Promise.all([p.pg.waitForResponse(r => r.url().includes('view=chat')), p.pg.evaluate(() => window.dispatchEvent(new Event('online')))]);
   const avaria = r => (r.request().postData() || '').includes('espera a vez') ? r.fulfill({ status: ++vezes === 1 ? 429 : 500, contentType: 'application/json', body: '{"error":"Tente daqui a pouco."}' }) : r.continue();
   await p.pg.route('**/api/community**', avaria); await p.escreve('espera a vez'); await ate(async () => vezes === 1); await espera(5500);
   assert.equal(vezes, 1, 'há uma pausa entre tentativas'); assert.deepEqual(await p.fila(), ['espera a vez']);
