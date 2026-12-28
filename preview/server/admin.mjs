@@ -129,6 +129,9 @@ export function adminView(state, viewer, params = new URLSearchParams(), env = p
     fail(403, 'Esta área é só para quem integra a equipe administrativa ou de moderação da rede.');
   }
   const perms = effectivePerms(state, viewer, env);
+  if (level === 'parceiro' && !perms.pages_view && !perms.reports_view && !perms.team_view) {
+    fail(403, 'Perfil Parceiro: acesso exclusivo ao painel de Fotógrafos Indígenas.');
+  }
   const accounts = state.accounts || [], posts = state.posts || [], dms = state.dms || [];
 
   // Pré-indexação O(N) em passagem única: evita laços O(accounts × posts) que levavam ~11s em produção.
@@ -446,6 +449,9 @@ export function adminAction(state, actor, body, env = process.env, now = Date.no
   const role = level === 'superadmin' || level === 'admin' ? 'admin' : (level || roleOf(actor, env));
   if (!role || (state.adminTeam?.[actor?.id]?.status === 'bloqueado' && !isEnvAdmin(actor, env))) {
     fail(403, 'Esta ação é só para quem integra a equipe administrativa ou de moderação da rede.');
+  }
+  if (level === 'parceiro') {
+    fail(403, 'O perfil Parceiro gerencia exclusivamente o módulo Fotógrafos Indígenas.');
   }
   touchAdminAccess(state, actor, now);
   if (paymentAdminActions.includes(body.action)) return handlePaymentAdminAction({ baseDir: localDataDir(), state, actor, body, now });

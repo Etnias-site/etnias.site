@@ -33,6 +33,7 @@ let adminSub = 'denuncias';
 let adminDenTab = 'pendente';
 let terraEditing = null; // null | 'new' | terraObj
 let deepLinkApplied = false;
+let pendingDeepLink = null;
 let povoEditing = null;  // null | 'new' | povoObj
 
 // Helpers de formatação e geo
@@ -269,7 +270,145 @@ async function openGuardiaoCamera(onPhoto, initialFacing = 'environment') {
   dlg.showModal();
 }
 
-window.OpyGuardiaoMedia = { openCamera: openGuardiaoCamera, readImageFiles };
+function createGuardiaoVideoWidget() {
+  const box = el('div', undefined, 'gf-vid-box');
+  const head = el('div', undefined, 'gf-vid-head');
+  const pickBtn = el('button', '🎬 Enviar vídeo (otimizado)', 'gf-vid-btn');
+  pickBtn.type = 'button';
+  const cancelBtn = el('button', '✕ Cancelar', 'preview-secondary cx-mini-btn');
+  cancelBtn.type = 'button';
+  cancelBtn.hidden = true;
+  const inp = el('input');
+  inp.type = 'file';
+  inp.accept = 'video/*,.mp4,.mov,.m4v,.webm,.mkv,.3gp';
+  inp.hidden = true;
+  head.append(pickBtn, cancelBtn, inp);
+
+  const note = el('small', '⚡ O sistema do Etnias carrega e reduz automaticamente a qualidade do vídeo para economizar espaço e abrir rápido no celular.', 'gf-vid-note');
+
+  const statusWrap = el('div', undefined, 'gf-vid-status-wrap');
+  statusWrap.hidden = true;
+  const prog = el('progress', undefined, 'gf-vid-prog');
+  prog.max = 100;
+  prog.value = 0;
+  const statusLbl = el('small', 'Preparando vídeo…', 'gf-vid-status');
+  statusWrap.append(prog, statusLbl);
+
+  const prev = el('div', undefined, 'gf-vid-prev');
+  prev.hidden = true;
+
+  let uploadedId = '';
+  let uploading = false;
+  let abortCtrl = null;
+  let previewUrl = '';
+
+  const clearPreviewUrl = () => {
+    if (previewUrl) { try { URL.revokeObjectURL(previewUrl); } catch {} previewUrl = ''; }
+  };
+
+  const reset = () => {
+    if (abortCtrl) { try { abortCtrl.abort(); } catch {} abortCtrl = null; }
+    uploading = false;
+    uploadedId = '';
+    clearPreviewUrl();
+    inp.value = '';
+    statusWrap.hidden = true;
+    cancelBtn.hidden = true;
+    pickBtn.disabled = false;
+    pickBtn.textContent = '🎬 Enviar vídeo (otimizado)';
+    prev.replaceChildren();
+    prev.hidden = true;
+  };
+
+  const paintDone = (name, srcUrl) => {
+    prev.replaceChildren();
+    const v = el('video', undefined, 'gf-vid-player');
+    v.controls = true;
+    v.playsInline = true;
+    v.preload = 'metadata';
+    v.src = srcUrl;
+    const foot = el('div', undefined, 'gf-vid-prev-foot');
+    foot.append(
+      el('small', `✓ Vídeo pronto e otimizado pelo Etnias${name ? ` (${name})` : ''}`, 'gf-vid-done'),
+      btn('✕ Remover vídeo', () => reset(), 'preview-secondary cx-mini-btn')
+    );
+    prev.append(v, foot);
+    prev.hidden = false;
+  };
+
+  pickBtn.onclick = () => {
+    if (uploading) return;
+    if (!navigator.onLine) {
+      toast('O envio de vídeo precisa de internet para o Etnias carregar e reduzir a qualidade.', true);
+      return;
+    }
+    if (!window.OpyUploader?.uploadFile) {
+      toast('Sistema de envio de vídeo indisponível no momento.', true);
+      return;
+    }
+    inp.click();
+  };
+
+  cancelBtn.onclick = () => {
+    if (abortCtrl) { try { abortCtrl.abort(); } catch {} }
+    reset();
+    toast('Envio de vídeo cancelado.');
+  };
+
+  inp.onchange = async () => {
+    const file = inp.files?.[0];
+    inp.value = '';
+    if (!file) return;
+    reset();
+    uploading = true;
+    abortCtrl = new AbortController();
+    pickBtn.disabled = true;
+    pickBtn.textContent = '⏳ Otimizando vídeo…';
+    cancelBtn.hidden = false;
+    statusWrap.hidden = false;
+    prog.value = 2;
+    statusLbl.textContent = 'Carregando vídeo no Etnias…';
+    try {
+      const res = await window.OpyUploader.uploadFile(file, {
+        kind: 'video',
+        context: 'guardiao',
+        waitForReady: true,
+        signal: abortCtrl.signal,
+        onProgress: p => {
+          const pct = Math.max(0, Math.min(100, Number(p?.percent) || 0));
+          prog.value = pct;
+          statusLbl.textContent = p?.phase === 'processing'
+            ? (p.label || 'Reduzindo qualidade do vídeo para economizar espaço…')
+            : (p?.label || `Enviando vídeo… ${pct}%`);
+        }
+      });
+      uploadedId = res?.mediaId || '';
+      if (!uploadedId) throw new Error('Vídeo não confirmado pelo servidor.');
+      clearPreviewUrl();
+      previewUrl = URL.createObjectURL(file);
+      paintDone(file.name, previewUrl);
+      pickBtn.textContent = '🎬 Trocar vídeo';
+      toast('Vídeo carregado e otimizado pelo Etnias!');
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        toast(err?.message || 'Não foi possível enviar o vídeo.', true);
+      }
+      reset();
+      return;
+    } finally {
+      uploading = false;
+      abortCtrl = null;
+      pickBtn.disabled = false;
+      cancelBtn.hidden = true;
+      statusWrap.hidden = true;
+    }
+  };
+
+  box.append(head, note, statusWrap, prev);
+  return { el: box, getId: () => uploadedId, isUploading: () => uploading, reset };
+}
+
+window.OpyGuardiaoMedia = { openCamera: openGuardiaoCamera, readImageFiles, createVideoWidget: createGuardiaoVideoWidget };
 
 let goPedido = 0; // UTAC 044: uma navegação mais recente anula a que ainda espera pela pintura do toque
 function go(nextTab) {
@@ -306,9 +445,23 @@ async function loadAllDenuncias() {
       else break;
       if (j.stats) data.stats = j.stats;
       page = (j.paginacao.denuncias.pagina || page) + 1;
-      if (tab === 'mapa') render();
+      if (tab === 'mapa' && mapApi) {
+        const dens = (data.denuncias || []).filter(d => activeTipos.size === 0 || activeTipos.has(d.tipo));
+        mapApi.setData({
+          denuncias: dens,
+          terras: showTerras ? (data.terras || []) : [],
+          pontos: showPontos ? (data.pontos || []) : [],
+          trilhas: showTrilhas ? (data.trilhas || []) : [],
+          vegetacao: showVeg ? (data.vegetacao || []) : []
+        });
+        if (pendingDeepLink && pendingDeepLink.denuncia && dens.some(d => d.id === pendingDeepLink.denuncia)) {
+          const dl = pendingDeepLink;
+          pendingDeepLink = null;
+          mapApi.focusDeepLink?.(dl);
+        }
+      }
     }
-    if (tab === 'mapa') render();
+    if (tab === 'mapa' && !mapApi) render();
   } catch {} finally {
     loadingAllDenuncias = false;
   }
@@ -485,7 +638,13 @@ function renderMapaTab(host) {
         regiao: sp.get('regiao') || '',
       };
       if (dl.denuncia || dl.terra || (dl.uf && dl.municipio) || (dl.lat && dl.lng)) {
-        setTimeout(() => mapApi?.focusDeepLink?.(dl), 120);
+        if (dl.denuncia && !denuncias.some(d => d.id === dl.denuncia)) {
+          pendingDeepLink = dl;
+        }
+        setTimeout(() => {
+          const ok = mapApi?.focusDeepLink?.(dl);
+          if (ok && dl.denuncia && denuncias.some(d => d.id === dl.denuncia)) pendingDeepLink = null;
+        }, 180);
       }
     }
   }
@@ -584,6 +743,7 @@ function renderMapaTab(host) {
       paintQFPreviews();
     };
     lFoto.append(fInp, fPrev);
+    const qfVideo = createGuardiaoVideoWidget();
 
     const lAnon = el('label', undefined, 'mk-check-row');
     const cAnon = Object.assign(el('input'), { type: 'checkbox', checked: true });
@@ -591,11 +751,12 @@ function renderMapaTab(host) {
 
     const subBtn = el('button', '🚨 Enviar alerta de incêndio', 'gf-fire-submit');
     subBtn.type = 'submit';
-    box.append(lCom, lDesc, lFoto, lAnon, subBtn);
+    box.append(lCom, lDesc, lFoto, qfVideo.el, lAnon, subBtn);
 
     box.onsubmit = async e => {
       e.preventDefault();
       if (qfBusy) return;
+      if (qfVideo.isUploading()) { toast('Aguarde o vídeo terminar de carregar e otimizar antes de enviar.', true); return; }
       if (!qfCoord) { toast('Clique no Planeta Brasil ou use o GPS para marcar o local.', true); return; }
       const rawDesc = tDesc.value.trim();
       if (rawDesc.length < 10) { toast('Descreva o foco com pelo menos 10 caracteres.', true); return; }
@@ -610,7 +771,8 @@ function renderMapaTab(host) {
         latitude: qfCoord.lat,
         longitude: qfCoord.lng,
         anonimo: cAnon.checked,
-        images: qfImages
+        images: qfImages,
+        ...(qfVideo.getId() ? { uploadedVideoId: qfVideo.getId() } : {})
       };
       if (!navigator.onLine) {
         enqueueOffline('denuncia', payload, `Alerta ${qfTipo}: ${rawDesc.slice(0, 48)}`);
@@ -677,6 +839,12 @@ function renderMapaTab(host) {
           const aud = el('audio', undefined, 'gf-den-audio-player');
           aud.controls = true; aud.preload = 'none'; aud.src = d.audio;
           card.append(aud);
+        }
+        if (d.video) {
+          const vid = el('video', undefined, 'gf-vid-player');
+          vid.controls = true; vid.playsInline = true; vid.preload = 'none'; vid.src = d.video;
+          vid.onclick = ev => ev.stopPropagation();
+          card.append(vid);
         }
         if (d.imagens?.length) {
           const imgs = el('div', undefined, 'gf-thumbs');
@@ -1015,8 +1183,9 @@ function renderDenunciarTab(host) {
     tDesc.focus();
   };
 
+  const denVideo = createGuardiaoVideoWidget();
   mediaRow.append(camBtnDen, photoBtn, audioBtn, fInp);
-  sec2.append(sec2Title, mediaRow, audioPrev, fPrev, msgWrap);
+  sec2.append(sec2Title, mediaRow, audioPrev, fPrev, denVideo.el, msgWrap);
 
   // 3. ONDE VOCÊ ESTÁ? (Localização + Mapa)
   const sec3 = el('section', undefined, 'gf-den-sec');
@@ -1094,6 +1263,7 @@ function renderDenunciarTab(host) {
   form.onsubmit = async e => {
     e.preventDefault();
     if (submitting) return;
+    if (denVideo.isUploading()) { toast('Aguarde o vídeo terminar de carregar e otimizar antes de enviar.', true); return; }
     if (!coord) { toast('Pegue sua localização pelo GPS ou marque o ponto no mapa.', true); return; }
     if (!anonChk.checked && iAutor.value.trim().length < 2) { toast('Informe seu nome ou marque como anônimo.', true); return; }
 
@@ -1116,7 +1286,8 @@ function renderDenunciarTab(host) {
       anonimo: anonChk.checked,
       autor_nome: anonChk.checked ? '' : iAutor.value.trim(),
       images,
-      ...(audioPayload ? { audio: audioPayload } : {})
+      ...(audioPayload ? { audio: audioPayload } : {}),
+      ...(denVideo.getId() ? { uploadedVideoId: denVideo.getId() } : {})
     };
 
     if (!navigator.onLine) {
@@ -1433,8 +1604,9 @@ function renderColetaPonto(host) {
     }
   };
 
+  const pontoVideo = createGuardiaoVideoWidget();
   mediaGrid.append(camColBtn, photoBtn, audioBtn, fInp);
-  secNome.append(nomeHint, nomeRow, mediaGrid, audioPrev, fPrev);
+  secNome.append(nomeHint, nomeRow, mediaGrid, audioPrev, fPrev, pontoVideo.el);
 
   // 4. DETALHES OPCIONAIS (Povo, Terra Indígena e Descrição)
   const secOpt = el('section', undefined, 'gf-col-sec');
@@ -1500,6 +1672,7 @@ function renderColetaPonto(host) {
   form.append(secGps, secCat, secNome, secOpt, sharePontoLbl, sub);
   form.onsubmit = async e => {
     e.preventDefault();
+    if (pontoVideo.isUploading()) { toast('Aguarde o vídeo terminar de carregar e otimizar antes de enviar.', true); return; }
     if (!fix) { mapCard.scrollIntoView({ behavior: 'smooth', block: 'center' }); toast('Capture o GPS ou toque no mapa acima para marcar o ponto.', true); return; }
     const payload = {
       action: 'guardiao_ponto_create',
@@ -1514,7 +1687,8 @@ function renderColetaPonto(host) {
       terra_id: sTerra.value,
       shareFeed: sharePontoChk.checked,
       images: imgs,
-      ...(audioPayload ? { audio: audioPayload } : {})
+      ...(audioPayload ? { audio: audioPayload } : {}),
+      ...(pontoVideo.getId() ? { uploadedVideoId: pontoVideo.getId() } : {})
     };
     if (!navigator.onLine) {
       enqueueOffline('ponto', payload);
@@ -1569,6 +1743,11 @@ function renderColetaPonto(host) {
         const aud = el('audio', undefined, 'gf-den-audio-player');
         aud.controls = true; aud.preload = 'none'; aud.src = p.audio;
         card.append(aud);
+      }
+      if (p.video) {
+        const vid = el('video', undefined, 'gf-vid-player');
+        vid.controls = true; vid.playsInline = true; vid.preload = 'none'; vid.src = p.video;
+        card.append(vid);
       }
       card.dataset.pontoId = p.id;
       card.append(gfCampoChat('ponto', p));
@@ -1898,12 +2077,13 @@ function renderColetaTrilha(host) {
   };
   paintTrFotos();
 
+  const trilhaVideo = createGuardiaoVideoWidget();
   const iNome = Object.assign(el('input'), { maxLength: 200, className: 'gf-col-input gf-col-input-box', placeholder: 'Nome da trilha (Ex: Caminho do roçado / Aldeia Morro Alto)' });
   const tDesc = Object.assign(el('textarea'), { rows: 2, maxLength: 2000, className: 'gf-den-msg', placeholder: 'Condições do caminho, obstáculos, pontes ou igarapés…' });
   const shareLbl = el('label', undefined, 'gf-share-chk');
   const shareChk = Object.assign(el('input'), { type: 'checkbox', checked: true });
   shareLbl.append(shareChk, el('span', '📢 Compartilhar em Explorar e Localização no Feed'));
-  secInfo.append(modGrid, difLbl, difGrid, fotosLbl, fotosRow, trFileInp, iNome, tDesc, shareLbl);
+  secInfo.append(modGrid, difLbl, difGrid, fotosLbl, fotosRow, trFileInp, trilhaVideo.el, iNome, tDesc, shareLbl);
 
   const saveB = el('button', undefined, 'gf-col-submit');
   saveB.type = 'button';
@@ -1912,6 +2092,7 @@ function renderColetaTrilha(host) {
     el('small', '✓ Envia agora (ou guarda no celular se estiver sem internet).')
   );
   saveB.onclick = async () => {
+    if (trilhaVideo.isUploading()) { toast('Aguarde o vídeo terminar de carregar e otimizar antes de enviar.', true); return; }
     if (trackPts.length < 2) { toast('Grave pelo menos 2 pontos (via GPS ou clicando no mapa).', true); return; }
     if (!iNome.value.trim()) { toast('Informe o nome da trilha.', true); return; }
     const modsArr = [...trModalidades];
@@ -1924,6 +2105,7 @@ function renderColetaTrilha(host) {
       modalidades: modsArr,
       shareFeed: shareChk.checked,
       images: trImgs,
+      ...(trilhaVideo.getId() ? { uploadedVideoId: trilhaVideo.getId() } : {}),
       pontos: trackPts,
       distancia_m: Math.round(calcDist()),
       duracao_s: trackStartAt ? Math.round((Date.now() - trackStartAt) / 1000) : 0
@@ -1986,6 +2168,11 @@ function renderColetaTrilha(host) {
         const gal = el('div', undefined, 'gf-thumbs');
         tr.imagens.slice(0, 5).forEach(u => { const a = el('a'); a.href = u; a.target = '_blank'; const im = el('img'); im.src = u; im.alt = tr.nome; a.append(im); gal.append(a); });
         card.append(gal);
+      }
+      if (tr.video) {
+        const vid = el('video', undefined, 'gf-vid-player');
+        vid.controls = true; vid.playsInline = true; vid.preload = 'none'; vid.src = tr.video;
+        card.append(vid);
       }
       card.dataset.trilhaId = tr.id;
       card.append(gfCampoChat('trilha', tr));
@@ -2306,6 +2493,7 @@ function renderVegetacaoTab(host) {
       paintPrev();
       paintVegAudio();
 
+      const vegVideo = createGuardiaoVideoWidget();
       const shareVegLbl = el('label', undefined, 'gf-share-chk');
       const shareVegChk = Object.assign(el('input'), { type: 'checkbox', checked: true });
       shareVegLbl.append(shareVegChk, el('span', '📢 Compartilhar em Explorar e Localização no Feed'));
@@ -2314,9 +2502,10 @@ function renderVegetacaoTab(host) {
       sub.type = 'submit';
       sub.append(el('strong', '💾 SALVAR MARCAÇÃO NO MAPA'), el('small', 'Salva no celular mesmo sem internet'));
 
-      form.append(hd, tRow, iNome, iEsp, tDesc, mediaLbl, mediaRow, fInp, fRow, audPrev, shareVegLbl, sub);
+      form.append(hd, tRow, iNome, iEsp, tDesc, mediaLbl, mediaRow, fInp, fRow, audPrev, vegVideo.el, shareVegLbl, sub);
       form.onsubmit = async e => {
         e.preventDefault();
+        if (vegVideo.isUploading()) { toast('Aguarde o vídeo terminar de carregar e otimizar antes de enviar.', true); return; }
         if (!newCoord) { toast('Toque no mapa ou clique em GPS para marcar o local da planta/árvore.', true); return; }
         if (vegRecActive) stopVegRec();
         sub.disabled = true;
@@ -2327,7 +2516,8 @@ function renderVegetacaoTab(host) {
             latitude: newCoord.lat, longitude: newCoord.lng,
             shareFeed: shareVegChk.checked,
             images: newImgs,
-            ...(vegAudioPayload ? { audio: vegAudioPayload } : {})
+            ...(vegAudioPayload ? { audio: vegAudioPayload } : {}),
+            ...(vegVideo.getId() ? { uploadedVideoId: vegVideo.getId() } : {})
           });
           if (res?.guardiao) data = res.guardiao;
           newCoord = null; newImgs = []; vegAudioPayload = null;
@@ -2359,6 +2549,11 @@ function renderVegetacaoTab(host) {
         const aud = el('audio', undefined, 'gf-den-audio-player');
         aud.controls = true; aud.preload = 'none'; aud.src = sel.audio;
         box.append(aud);
+      }
+      if (sel.video) {
+        const vid = el('video', undefined, 'gf-vid-player');
+        vid.controls = true; vid.playsInline = true; vid.preload = 'none'; vid.src = sel.video;
+        box.append(vid);
       }
 
       // Comentários da comunidade (com foto de perfil de quem comentou)
@@ -2465,6 +2660,11 @@ function renderVegetacaoTab(host) {
           const aud = el('audio', undefined, 'gf-den-audio-player');
           aud.controls = true; aud.preload = 'none'; aud.src = v.audio;
           card.append(aud);
+        }
+        if (v.video) {
+          const vid = el('video', undefined, 'gf-vid-player');
+          vid.controls = true; vid.playsInline = true; vid.preload = 'none'; vid.src = v.video;
+          card.append(vid);
         }
         const foot = el('div', undefined, 'gf-tr-foot');
         foot.append(btn('🗺️ Ver no Guardião', () => {

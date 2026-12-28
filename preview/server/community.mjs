@@ -123,7 +123,8 @@ import {
   fotogravosView,
   fotogravosMedia,
   fotogravosMaracaItems,
-  fotogravosDownloadOriginal
+  fotogravosDownloadOriginal,
+  isFotogravosAdmin
 } from './fotogravos.mjs';
 import { blogActions, blogUploadActions, blogAction, blogsPrepareUpload, blogsHomeView, blogDetailView, articleDetailView, myBlogView, blogMedia, authorBlogForProfile, searchBlogs } from './blogs.mjs';
 import { isPagePublic } from './opy-pages-admin.mjs';
@@ -799,8 +800,9 @@ function snapshot(state, me) {
   const activeLvl = effectiveLevel(state, ctx.accountsById.get(me.id));
   const grInfo = getGuardiaoRole(state, ctx.accountsById.get(me.id));
   const guardiaoRole = grInfo?.isActive ? { role: grInfo.role, canModerate: !!(grInfo.isGeneralAdmin || grInfo.role === 'lideranca' || grInfo.role === 'moderador'), povoNome: grInfo.gestor?.povoNome || '' } : null;
+  const canManageFotografos = isFotogravosAdmin(state, ctx.accountsById.get(me.id));
   const mCfg = momentosConfigOf(state);
-  return { presence, me: { ...me, role: activeLvl || me.role, guardiaoRole, availability: (ctx.accountsById.get(me.id)?.availability) || '', muted: state.mutes?.[myKey] || [] }, mediaLimits: { maxVideoMb: mCfg.maxSizeMb, maxVideoSeconds: mCfg.maxSeconds, maxImageMb: mCfg.maxImageSizeMb, maxResolution: mCfg.maxResolution, maxUploadsPerUser: mCfg.maxUploadsPerUser, chunkSizeBytes: DEFAULT_CHUNK_BYTES }, reactionSet: reactionSet(state), reactionAll: reactionConfig(state).map(r => ({ id: r.id, label: r.label, category: r.category || 'Etnias', ...(r.mediaId ? { mediaId: r.mediaId } : {}), ...(r.assetUrl ? { assetUrl: r.assetUrl } : {}) })), usernameInfo: usernameInfo((state.accounts || []).find(a => a.id === me.id) || {}, state), i18n: i18nFor(state, (state.accounts || []).find(a => a.id === me.id)), announcements: announcementsFor(state, me), feedCampaigns: feedCampaignsFor(state), posts, postsHasMore: page.hasMore, stories, dms, directory, communities, unreadChatCount, unreadNotifications: notificationItems(state, me, ctx).filter(i => i.unread).length, pushPublicKey: pushPublicKey(), liveEnabled: liveEnabled(), lives: liveNow(state, me), povos: povosOf(state), sponsored, group: { joined: primaryGroup ? primaryGroup.joined : !!state.interests[me.id], count: primaryGroup ? primaryGroup.membersCount : Object.values(state.interests).filter(Boolean).length }, saberes, music, submissions, etnia, iaraTickets: iaraTickets(state, me.id),
+  return { presence, me: { ...me, role: activeLvl || me.role, guardiaoRole, canManageFotografos, availability: (ctx.accountsById.get(me.id)?.availability) || '', muted: state.mutes?.[myKey] || [] }, mediaLimits: { maxVideoMb: mCfg.maxSizeMb, maxVideoSeconds: mCfg.maxSeconds, maxImageMb: mCfg.maxImageSizeMb, maxResolution: mCfg.maxResolution, maxUploadsPerUser: mCfg.maxUploadsPerUser, chunkSizeBytes: DEFAULT_CHUNK_BYTES }, reactionSet: reactionSet(state), reactionAll: reactionConfig(state).map(r => ({ id: r.id, label: r.label, category: r.category || 'Etnias', ...(r.mediaId ? { mediaId: r.mediaId } : {}), ...(r.assetUrl ? { assetUrl: r.assetUrl } : {}) })), usernameInfo: usernameInfo((state.accounts || []).find(a => a.id === me.id) || {}, state), i18n: i18nFor(state, (state.accounts || []).find(a => a.id === me.id)), announcements: announcementsFor(state, me), feedCampaigns: feedCampaignsFor(state), posts, postsHasMore: page.hasMore, stories, dms, directory, communities, unreadChatCount, unreadNotifications: notificationItems(state, me, ctx).filter(i => i.unread).length, pushPublicKey: pushPublicKey(), liveEnabled: liveEnabled(), lives: liveNow(state, me), povos: povosOf(state), sponsored, group: { joined: primaryGroup ? primaryGroup.joined : !!state.interests[me.id], count: primaryGroup ? primaryGroup.membersCount : Object.values(state.interests).filter(Boolean).length }, saberes, music, submissions, etnia, iaraTickets: iaraTickets(state, me.id),
     myPages: postablePages(state, (state.accounts || []).find(a => a.id === me.id)),
     soundsRuntime: soundsRuntimeView(state, (state.accounts || []).find(a => a.id === me.id)),
     rail: { events: upcomingEvents(state), saberes: (saberesView(state, me, new URLSearchParams()).trilhas || []).slice(0, 3).map(t => ({ id: t.id, title: t.title, povo: t.povo || '', cover: t.cover, lessonsCount: t.lessonsCount })) } };
@@ -1688,7 +1690,17 @@ export default async function handler(req, res) {
     if (eventUploadActions.includes(body.action)) upload = await eventsPrepareUpload(body, signedIn, { mediaInput, saveMedia });
     if (jobUploadActions.includes(body.action)) upload = await jobsPrepareUpload(body, signedIn, { mediaInput, saveMedia });
     if (coletaUploadActions.includes(body.action)) upload = await coletaPrepareUpload(body, signedIn, { mediaInput, saveMedia });
-    if (guardiaoUploadActions.includes(body.action)) upload = await guardiaoPrepareUpload(body, { mediaInput, saveMedia });
+    if (guardiaoUploadActions.includes(body.action)) {
+      upload = await guardiaoPrepareUpload(body, { mediaInput, saveMedia });
+      if (body.uploadedVideoId) {
+        const claimedVid = await claimUploadedMedia(localDataDir(), signedIn.id, body.uploadedVideoId, ['video']);
+        upload.videoId = claimedVid.id;
+      }
+    }
+    if (body.action === 'biomas_especie_create' && body.uploadedVideoId) {
+      const claimedVid = await claimUploadedMedia(localDataDir(), signedIn.id, body.uploadedVideoId, ['video']);
+      body.videoId = claimedVid.id;
+    }
     if (fotogravosUploadActions.has(body.action)) upload = await fotogravosPrepareUpload(body, { mediaInput, saveMedia, dataDir: localDataDir() });
     if (extrasUploadActions.includes(body.action)) upload = await extrasPrepareUpload(body, signedIn, { mediaInput, saveMedia });
     // MEGA-UTAC3 A: comentário aceita `media` (até 4 fotos, mesmo formato inline das outras ações); salvas antes da escrita e apagadas se a ação falhar.
@@ -1824,7 +1836,7 @@ export default async function handler(req, res) {
       if (groupCallActions.includes(body.action)) { gcallResult = groupCallAction(state, me, body); if (gcallResult.notify?.length) pushNotice = { to: gcallResult.notify, payload: gcallResult.push }; return; }
       if (liveActions.includes(body.action)) { liveResult = liveAction(state, me, body); if (liveResult.notify?.length) pushNotice = { to: liveResult.notify, payload: liveResult.push }; return; }
       if (guardiaoAdminActions.includes(body.action)) {
-        guardiaoAdminResult = guardiaoAdminAction(state, currentAccount, body);
+        guardiaoAdminResult = guardiaoAdminAction(state, currentAccount, body, process.env, Date.now(), upload);
         if (guardiaoAdminResult?.removedIds) removedIds.push(...guardiaoAdminResult.removedIds);
         if (guardiaoAdminResult?.broadcastPush) {
           const bp = guardiaoAdminResult.broadcastPush;

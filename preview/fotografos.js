@@ -809,6 +809,12 @@ function render() {
     b.setAttribute('aria-current', tab === id ? 'page' : 'false');
     nav.append(b);
   });
+  if (data.isAdmin) {
+    const admLink = el('a', '⚙️ Painel Admin', 'fg-tab fg-tab-admin');
+    admLink.href = '/admin/#fotografos';
+    admLink.title = 'Gerenciar fotógrafos, aprovações e fotografias';
+    nav.append(admLink);
+  }
   const cartLink = el('a', `Meu carrinho${cart.length ? ` (${cart.length})` : ''}`, 'fg-tab');
   cartLink.href = '/mercado/?tab=carrinho';
   nav.append(cartLink);
