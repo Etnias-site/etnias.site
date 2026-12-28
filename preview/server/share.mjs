@@ -11,8 +11,34 @@ import { isEventPublic } from './events-admin.mjs';
 import { guardiaoPostLiberado } from './guardiao.mjs';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const ID = /^[A-Za-z0-9_-]{6,64}$/;
+const ID = /^[A-Za-z0-9_.-]{2,64}$/;
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+
+export function publicProfile(state, rawId) {
+  const ref = String(rawId || '').trim().replace(/^id:/i, '').replace(/^@+/, '');
+  if (!ref || ref.length > 64) return null;
+  const low = ref.toLowerCase();
+  const acc = (state.accounts || []).find(a =>
+    a.id === ref || (a.username && a.username.toLowerCase() === low)
+  );
+  if (!acc || isSuspended(acc) || isInactive(state, acc.id) || acc.privacy?.profile === 'friends') return null;
+  return acc;
+}
+export function publicCommunity(state, rawId) {
+  const id = String(rawId || '').trim();
+  if (!ID.test(id)) return null;
+  const c = (state.communities || []).find(x => x.id === id);
+  if (!c || c.removed || c.suspended || c.visibility !== 'public') return null;
+  return c;
+}
+function profileImageId(acc) {
+  if (!acc) return '';
+  return acc.avatarId || acc.coverId || '';
+}
+function communityImageId(c) {
+  if (!c) return '';
+  return c.coverId || c.avatarId || '';
+}
 
 export function publicPost(state, id) {
   if (!ID.test(id || '')) return null;
@@ -63,14 +89,23 @@ export default async function shareHandler(req, res) {
   if (!['GET', 'HEAD'].includes(req.method)) { res.statusCode = 405; res.setHeader('Allow', 'GET, HEAD'); return res.end(); }
   try {
     const state = (await readState()).data;
-    const match = url.pathname.match(/^\/([pe])\/([^/]+)\/?$/);
-    const kind = match?.[1] || (url.pathname.includes('event-share-image') ? 'e' : 'p');
+    const match = url.pathname.match(/^\/([peuc])\/([^/]+)\/?$/);
+    const cleanPath = url.pathname.replace(/\/$/, '');
+    const kind = match?.[1]
+      || (cleanPath.endsWith('/event-share-image') ? 'e'
+        : cleanPath.endsWith('/profile-share-image') ? 'u'
+        : cleanPath.endsWith('/community-share-image') ? 'c'
+        : 'p');
     const id = decodeURIComponent(match?.[2] || url.searchParams.get('id') || '');
-    if (url.pathname.replace(/\/$/, '').endsWith('/share-image') || url.pathname.replace(/\/$/, '').endsWith('/event-share-image')) {
-      const isEv = kind === 'e';
-      const post = isEv ? null : publicPost(state, id);
-      const ev = isEv ? publicEvent(state, id) : null;
-      const imageId = isEv ? eventImageId(state, ev) : (post ? shareImageId(post) : '');
+    if (cleanPath.endsWith('/share-image') || cleanPath.endsWith('/event-share-image') || cleanPath.endsWith('/profile-share-image') || cleanPath.endsWith('/community-share-image')) {
+      const post = kind === 'p' ? publicPost(state, id) : null;
+      const ev = kind === 'e' ? publicEvent(state, id) : null;
+      const prof = kind === 'u' ? publicProfile(state, id) : null;
+      const comm = kind === 'c' ? publicCommunity(state, id) : null;
+      const imageId = kind === 'e' ? eventImageId(state, ev)
+        : kind === 'u' ? profileImageId(prof)
+        : kind === 'c' ? communityImageId(comm)
+        : (post ? shareImageId(post) : '');
       if (!imageId) { res.statusCode = 404; return res.end(); }
       const onDisk = await mediaFile(imageId);
       if (onDisk && IMAGE_TYPES.has(onDisk.type)) {
@@ -98,12 +133,23 @@ export default async function shareHandler(req, res) {
       return res.end(media.buffer || Buffer.from(await new Response(media.stream).arrayBuffer()));
     }
     const base = origin(req);
-    const isEv = kind === 'e';
-    const post = isEv ? null : publicPost(state, id);
-    const ev = isEv ? publicEvent(state, id) : null;
-    const dest = isEv ? (ev ? `/eventos/?e=${ev.id}` : '/eventos/') : (post ? `/#post-${post.id}` : '/');
-    let title = isEv ? 'Eventos · Etnias' : 'Etnias — a rede dos povos';
-    let description = isEv ? 'Veja e participe dos eventos no Etnias.' : 'Entre no Etnias e acompanhe a aldeia digital.';
+    const post = kind === 'p' ? publicPost(state, id) : null;
+    const ev = kind === 'e' ? publicEvent(state, id) : null;
+    const prof = kind === 'u' ? publicProfile(state, id) : null;
+    const comm = kind === 'c' ? publicCommunity(state, id) : null;
+    const dest = kind === 'e' ? (ev ? `/eventos/?e=${ev.id}` : '/eventos/')
+      : kind === 'u' ? (prof ? `/perfil/?u=${encodeURIComponent('id:' + prof.id)}` : '/conta/')
+      : kind === 'c' ? (comm ? `/grupos/?c=${encodeURIComponent(comm.id)}` : '/grupos/')
+      : (post ? `/#post-${post.id}` : '/');
+    let ogType = kind === 'u' ? 'profile' : kind === 'c' ? 'website' : 'article';
+    let title = kind === 'e' ? 'Eventos · Etnias'
+      : kind === 'u' ? 'Perfil · Etnias'
+      : kind === 'c' ? 'Comunidades · Etnias'
+      : 'Etnias — a rede dos povos';
+    let description = kind === 'e' ? 'Veja e participe dos eventos no Etnias.'
+      : kind === 'u' ? 'Veja este perfil no Etnias.site.'
+      : kind === 'c' ? 'Conheça e participe das comunidades no Etnias.site.'
+      : 'Entre no Etnias e acompanhe a aldeia digital.';
     let image = `${base}/assets/og-etnias.png`, alt = 'Etnias';
     let size = ['1200', '630'];
     if (ev) {
@@ -114,15 +160,28 @@ export default async function shareHandler(req, res) {
       const body = clip(ev.description, head ? 150 : 200);
       description = clip([head, body].filter(Boolean).join(' — '), 200) || 'Veja este evento no Etnias.';
       if (eventImageId(state, ev)) { image = `${base}/api/event-share-image?id=${encodeURIComponent(ev.id)}`; alt = `Convite do evento ${clip(ev.title, 50)}`; size = []; }
+    } else if (prof) {
+      const handle = prof.username ? ` (@${prof.username})` : '';
+      title = clip(`${prof.name || prof.username}${handle} · Etnias`, 70);
+      description = clip(prof.bio || prof.affiliation || '', 200) || `Veja o perfil de ${clip(prof.name || prof.username, 40)} no Etnias.site.`;
+      if (profileImageId(prof)) { image = `${base}/api/profile-share-image?id=${encodeURIComponent(prof.username || prof.id)}`; alt = `Foto de perfil de ${clip(prof.name || prof.username, 40)}`; size = []; }
+    } else if (comm) {
+      title = clip(`${comm.name} · Comunidade no Etnias`, 70);
+      description = clip(comm.bio || comm.description || '', 200) || `Participe da comunidade ${clip(comm.name, 40)} no Etnias.site.`;
+      if (communityImageId(comm)) { image = `${base}/api/community-share-image?id=${encodeURIComponent(comm.id)}`; alt = `Capa da comunidade ${clip(comm.name, 40)}`; size = []; }
     } else if (post) {
       title = clip(`${post.author || 'Alguém'} no Etnias`, 70);
       description = clip(post.text, 200) || 'Veja esta publicação no Etnias.';
       if (shareImageId(post)) { image = `${base}/api/share-image?id=${encodeURIComponent(post.id)}`; alt = `Imagem da publicação de ${clip(post.author, 40)}`; size = []; }
     }
-    const canonical = `${base}/${isEv ? 'e' : 'p'}/${encodeURIComponent((isEv ? ev?.id : post?.id) || id.slice(0, 64))}/`;
+    const slugId = kind === 'e' ? (ev?.id || id)
+      : kind === 'u' ? (prof?.username || prof?.id || id)
+      : kind === 'c' ? (comm?.id || id)
+      : (post?.id || id);
+    const canonical = `${base}/${kind}/${encodeURIComponent(String(slugId).slice(0, 64))}/`;
     const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}"><meta name="robots" content="noindex,nofollow">
-<meta property="og:type" content="article"><meta property="og:site_name" content="Etnias"><meta property="og:locale" content="pt_BR">
+<meta property="og:type" content="${esc(ogType)}"><meta property="og:site_name" content="Etnias"><meta property="og:locale" content="pt_BR">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(canonical)}">
 <meta property="og:image" content="${esc(image)}">${size.length ? `<meta property="og:image:width" content="${size[0]}"><meta property="og:image:height" content="${size[1]}">` : ''}<meta property="og:image:alt" content="${esc(alt)}">
 <meta name="twitter:card" content="${size.length ? 'summary' : 'summary_large_image'}"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(description)}"><meta name="twitter:image" content="${esc(image)}">
