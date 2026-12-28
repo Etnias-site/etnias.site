@@ -119,6 +119,10 @@ h1 .opy-verified.opy-cocar{width:24px;height:24px;font-size:24px;vertical-align:
 .cm-hero-av-wrap{position:relative;display:inline-flex;flex:0 0 auto}
 .cm-hero-av-btn,.pf-avatar-btn{position:absolute;right:-4px;bottom:-4px;z-index:3;width:36px;height:36px;padding:0;border:2px solid #fff;border-radius:50%;background:#b84a27;color:#fff;font-size:16px;display:grid;place-items:center;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.35);transition:transform .12s ease,background .15s ease}
 .cm-hero-av-btn:hover,.pf-avatar-btn:hover{background:#94381b;transform:scale(1.06)}
+/* Foto grande do perfil: abre no visualizador. Fica abaixo do botão de trocar a foto (z-index 3). */
+.pf-avatar-open{position:absolute;inset:0;z-index:1;padding:0;border:0;border-radius:50%;background:none;cursor:zoom-in}
+/* Foto da galeria que não carregou: no lugar do botão fica o desenho padrão. */
+span.pf-3photo-btn,span.pf-slot-img{cursor:default}
 .bg-mini-btn,.cx-mini-btn,.community-hero-actions .preview-secondary,.pg-actions .pf-pill{min-height:36px;padding:6px 13px;font-size:13px;font-weight:700;border-width:1.5px;box-shadow:0 2px 6px rgba(0,0,0,.1)}
 
 /* ===== GUARDIÃO DA FLORESTA — LAYOUT VISUAL V2 (MOBILE-FIRST + DESKTOP) ===== */

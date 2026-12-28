@@ -507,7 +507,7 @@ export function conexaoFavoritesFor(state, account) {
         key: `id:${a.id}`,
         name: a.name,
         username: a.username || '',
-        avatar: photos[0]?.thumbUrl || photos[0]?.url || '',
+        avatar: photos[0]?.url || '', // o endereço original: a tela escolhe o tamanho e recusa os que já trazem &w=
         city: city.label
       };
     });

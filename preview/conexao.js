@@ -89,6 +89,12 @@ function photoSrcOf(photo){
  return photo?.thumbUrl||photo?.url||'';
 }
 
+// Abre uma foto do perfil no visualizador, com as outras da mesma pessoa nas setas. As que não carregaram (`lost`) ficam de fora; a escolhida fica sempre.
+function openPhoto(photo,photos,lost,person){
+ const list=photos.filter(p=>p===photo||!lost.has(p));
+ openLightbox?.(list.map(p=>p.url),list.indexOf(photo),person.name);
+}
+
 function preloadPhotoUrl(url,highPriority=false){
  if(!url||preloadedUrls.has(url))return;
  preloadedUrls.add(url);
@@ -606,16 +612,17 @@ function buildProfileModal(person){
  let idx=getPhotoIndex(person);
  const stage=make('div',undefined,'cx-modal-stage');
  const thumbs=make('div',undefined,'cx-modal-thumbs');
+ const lost=new Set();
  const paintPhoto=()=>{
   stage.replaceChildren();
   const cur=photos[idx];
-  if(cur?.url){
+  const drawing=()=>{const ph=make('div',undefined,'cx-photo-fallback');ph.append(avatarNode(person.name,'',120));return ph;};
+  if(cur?.url&&!lost.has(cur)){
    const im=make('img');im.src=photoSrcOf(cur);im.decoding='async';im.alt='Fotografia '+(idx+1)+' de '+person.name;
-   im.onclick=()=>openLightbox?.(cur.url,'Fotografia de '+person.name);
+   im.onclick=()=>openPhoto(cur,photos,lost,person);
+   im.onerror=()=>{lost.add(cur);im.replaceWith(drawing());};
    stage.append(im);
-  }else{
-   const ph=make('div',undefined,'cx-photo-fallback');ph.append(avatarNode(person.name,'',120));stage.append(ph);
-  }
+  }else stage.append(drawing());
   if(photos.length>1){
    const prev=button('‹',()=>{idx=(idx-1+photos.length)%photos.length;paintPhoto();},stage);prev.className='cx-gal-nav prev';prev.setAttribute('aria-label','Foto anterior');
    const next=button('›',()=>{idx=(idx+1)%photos.length;paintPhoto();},stage);next.className='cx-gal-nav next';next.setAttribute('aria-label','Próxima foto');
@@ -623,7 +630,9 @@ function buildProfileModal(person){
   thumbs.replaceChildren(...photos.map((p,k)=>{
    const b=button('',()=>{idx=k;paintPhoto();},thumbs);
    b.className='cx-gal-thumb'+(k===idx?' is-active':'');
+   if(lost.has(p)){b.append(avatarNode(person.name,'',48));return b;}
    const ti=make('img');ti.src=photoSrcOf(p);ti.decoding='async';ti.alt='';b.append(ti);
+   ti.onerror=()=>{lost.add(p);ti.replaceWith(avatarNode(person.name,'',48));};
    return b;
   }));
  };
@@ -1510,9 +1519,20 @@ function openProfileShareModal(person){
  dlg.showModal();
 }
 
+// A foto grande do perfil abre no visualizador por um botão transparente em cima dela. O desenho padrão não tem o que ampliar.
+function addAvatarOpen(person,av){
+ const im=av?.querySelector('.preview-avatar-image:not(.preview-avatar-default)');
+ if(!im)return;
+ const b=button('',()=>openLightbox?.([person.avatar],0,person.name),av);
+ b.className='pf-avatar-open';b.setAttribute('aria-label','Ampliar foto');
+ im.addEventListener('error',()=>b.remove());
+}
+
 // Helper: Botões no topo de /conta/ e /perfil/
 function renderProfileActions(person,own,actions){
  if(!actions)return;
+ // O preview.js só junta a foto e os botões no cabeçalho depois desta chamada.
+ queueMicrotask(()=>addAvatarOpen(person,actions.closest('.pf-head')?.querySelector('.pf-avatar')));
  if(own){
   if(S.state?.me?.canManageFotografos){
    const fBtn=make('a','Fotógrafos Indígenas','pf-pill pf-pill-green');
@@ -1570,7 +1590,13 @@ function renderProfileSide(side,person,own,facts){
   if(typeof person.profileVisits==='number')facts.append(make('li',`Visitas ao perfil: ${person.profileVisits}`));
  }
  if(!side)return;
- const photos=person.photos||person.profilePhotos||[];
+ const photos=person.photos||person.profilePhotos||[],lost=new Set();
+ // Botão que abre a foto. Se ela não carrega, fica no lugar o desenho padrão, que já não é botão.
+ const photoButton=(ph,cls,alt,parent)=>{
+  const b=button('',()=>openPhoto(ph,photos,lost,person),parent);b.className=cls;
+  const im=make('img');im.src=ph.url;im.alt=alt;b.append(im);
+  im.onerror=()=>{lost.add(ph);const box=make('span',undefined,cls);box.append(avatarNode(person.name,'',168));b.replaceWith(box);};
+ };
  if(own||photos.length){
   const gCard=make('section',undefined,'pf-card');
   const h=make('div',undefined,'pf-card-head');
@@ -1583,10 +1609,7 @@ function renderProfileSide(side,person,own,facts){
     const ph=photos[i];
     if(ph){
      const slotEl=make('div',undefined,'pf-slot');
-     const imgBtn=button('',()=>openLightbox?.(ph.url,'Fotografia de '+person.name),slotEl);
-     imgBtn.className='pf-slot-img';
-     const im=make('img');im.src=ph.url;im.alt='Fotografia '+(i+1)+' de '+person.name;
-     imgBtn.append(im);
+     photoButton(ph,'pf-slot-img','Fotografia '+(i+1)+' de '+person.name,slotEl);
      const bar=make('div',undefined,'pf-slot-bar');
      if(ph.primary){
       bar.append(make('span','Principal','pf-slot-tag'));
@@ -1620,12 +1643,7 @@ function renderProfileSide(side,person,own,facts){
    gCard.append(slots);
   }else{
    const strip=make('div',undefined,'pf-3photos');
-   for(const ph of photos){
-    const b=button('',()=>openLightbox?.(ph.url,'Fotografia de '+person.name),strip);
-    b.className='pf-3photo-btn';
-    const im=make('img');im.src=ph.url;im.alt='Foto de '+person.name;
-    b.append(im);
-   }
+   for(const ph of photos)photoButton(ph,'pf-3photo-btn','Foto de '+person.name,strip);
    gCard.append(strip);
   }
   side.append(gCard);
