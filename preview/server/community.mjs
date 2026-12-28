@@ -1720,10 +1720,8 @@ export default async function handler(req, res) {
         upload.videoId = claimedVid.id;
       }
     }
-    if (body.action === 'biomas_especie_create' && body.uploadedVideoId) {
-      const claimedVid = await claimUploadedMedia(localDataDir(), signedIn.id, body.uploadedVideoId, ['video']);
-      body.videoId = claimedVid.id;
-    }
+    // O vídeo do registro é sempre o que a própria conta enviou.
+    if (body.action === 'biomas_especie_create') body.videoId = body.uploadedVideoId ? (await claimUploadedMedia(localDataDir(), signedIn.id, body.uploadedVideoId, ['video'])).id : '';
     if (fotogravosUploadActions.has(body.action)) upload = await fotogravosPrepareUpload(body, { mediaInput, saveMedia, dataDir: localDataDir() });
     if (extrasUploadActions.includes(body.action)) upload = await extrasPrepareUpload(body, signedIn, { mediaInput, saveMedia });
     if (localDataDir()) { // o registro de quem enviou fica no disco
