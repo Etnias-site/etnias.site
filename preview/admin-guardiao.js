@@ -7,6 +7,7 @@
   let editingPovo = null;
   let editingGestor = null;
   let editingOrg = null;
+  let editingDenunciaId = '';
   let orgCatFilter = '';
   let orgUfFilter = '';
   let orgStatusFilter = '';
@@ -67,6 +68,198 @@
 
     const box = el('div', undefined, 'adm-guardiao');
     const st = ga.stats || {};
+
+    const openEditForm = (card, d) => {
+      const form = el('form', undefined, 'gf-admin-edit-form');
+      form.append(el('h4', '✏️ Editar denúncia e anexar imagens/vídeo'));
+
+      const g1 = el('div', undefined, 'gf-admin-edit-grid');
+      const lTipo = el('label', 'Tipo da ocorrência');
+      const sTipo = el('select');
+      DENUNCIA_CATS.forEach(([v, lbl]) => {
+        const o = new Option(lbl, v);
+        if ((d.tipo || d.classificacao) === v) o.selected = true;
+        sTipo.append(o);
+      });
+      lTipo.append(sTipo);
+
+      const lData = el('label', 'Data da ocorrência');
+      const iData = el('input');
+      iData.type = 'date';
+      iData.value = d.data_ocorrencia || '';
+      lData.append(iData);
+
+      const lCom = el('label', 'Comunidade / Local');
+      const iCom = el('input');
+      iCom.maxLength = 160;
+      iCom.value = d.comunidade || '';
+      iCom.placeholder = 'Ex.: Aldeia, município ou rio';
+      lCom.append(iCom);
+
+      const lCoords = el('label', 'Coordenadas (Latitude / Longitude)');
+      const cRow = el('div', undefined, 'gf-admin-edit-coords');
+      const iLat = el('input'); iLat.type = 'number'; iLat.step = 'any'; iLat.placeholder = 'Latitude'; iLat.value = d.latitude ?? '';
+      const iLng = el('input'); iLng.type = 'number'; iLng.step = 'any'; iLng.placeholder = 'Longitude'; iLng.value = d.longitude ?? '';
+      cRow.append(iLat, iLng);
+      lCoords.append(cRow);
+      g1.append(lTipo, lData, lCom, lCoords);
+
+      const lDesc = el('label', 'Descrição da ocorrência');
+      const tDesc = el('textarea');
+      tDesc.rows = 3; tDesc.maxLength = 4000; tDesc.required = true;
+      tDesc.value = d.descricao || '';
+      lDesc.append(tDesc);
+
+      const lCosmo = el('label', 'Cosmovisão / Contexto territorial (opcional)');
+      const tCosmo = el('textarea');
+      tCosmo.rows = 2; tCosmo.maxLength = 2000;
+      tCosmo.value = d.cosmovisao || '';
+      lCosmo.append(tCosmo);
+
+      const imgSec = el('div', undefined, 'gf-admin-edit-media');
+      imgSec.append(el('strong', '📷 Imagens da denúncia (até 6)'));
+      const existingImgs = (d.imagens || []).map(url => {
+        const m = String(url).match(/[?&]id=([^&]+)/);
+        return { url, id: m ? decodeURIComponent(m[1]) : '' };
+      });
+      const removedImageIds = new Set();
+      let newImages = [];
+
+      const imgList = el('div', undefined, 'gf-admin-edit-thumbs');
+      const paintImgs = () => {
+        imgList.replaceChildren();
+        existingImgs.forEach(item => {
+          if (item.id && removedImageIds.has(item.id)) return;
+          const w = el('div', undefined, 'gf-admin-thumb-item');
+          const im = el('img'); im.src = item.url; im.alt = 'Foto atual';
+          const rm = el('button', '✕', 'gf-thumb-rm');
+          rm.type = 'button'; rm.title = 'Remover imagem';
+          rm.onclick = () => { if (item.id) removedImageIds.add(item.id); paintImgs(); };
+          w.append(im, rm);
+          imgList.append(w);
+        });
+        newImages.forEach((imObj, idx) => {
+          const w = el('div', undefined, 'gf-admin-thumb-item');
+          const im = el('img'); im.src = imObj.data; im.alt = imObj.name;
+          const rm = el('button', '✕', 'gf-thumb-rm');
+          rm.type = 'button'; rm.title = 'Remover nova imagem';
+          rm.onclick = () => { newImages.splice(idx, 1); paintImgs(); };
+          w.append(im, rm);
+          imgList.append(w);
+        });
+        if (!imgList.childNodes.length) imgList.append(el('small', 'Nenhuma imagem anexada ainda.', 'adm-muted'));
+      };
+
+      const fInp = el('input');
+      fInp.type = 'file'; fInp.accept = 'image/*'; fInp.multiple = true; fInp.hidden = true;
+      const addImgBtn = el('button', '📷 Subir imagens', 'adm-btn');
+      addImgBtn.type = 'button';
+      addImgBtn.onclick = () => fInp.click();
+      fInp.onchange = async () => {
+        const files = Array.from(fInp.files || []);
+        fInp.value = '';
+        const kept = existingImgs.filter(x => !removedImageIds.has(x.id)).length;
+        const room = Math.max(0, 6 - kept - newImages.length);
+        for (const f of files.slice(0, room)) {
+          if (!/^image\//i.test(f.type)) continue;
+          const dataUrl = await new Promise(ok => {
+            const r = new FileReader();
+            r.onload = () => ok(String(r.result || ''));
+            r.readAsDataURL(f);
+          });
+          if (dataUrl) newImages.push({ name: f.name, data: dataUrl });
+        }
+        paintImgs();
+      };
+      paintImgs();
+      imgSec.append(imgList, addImgBtn, fInp);
+
+      let uploadedVideoId = '';
+      let videoUploading = false;
+      let removeVideo = false;
+      const vidSec = el('div', undefined, 'gf-vid-box');
+      const vidHead = el('div', undefined, 'gf-vid-head');
+      const vidInp = el('input'); vidInp.type = 'file'; vidInp.accept = 'video/*,.mp4,.mov,.m4v,.webm,.mkv,.3gp'; vidInp.hidden = true;
+      const vidBtn = el('button', d.video ? '🎬 Trocar vídeo (otimizado)' : '🎬 Subir vídeo (otimizado)', 'gf-vid-btn');
+      vidBtn.type = 'button';
+      const vidStatus = el('small', '⚡ O Etnias carrega e reduz automaticamente a qualidade do vídeo para economizar espaço.', 'gf-vid-note');
+      const vidProg = el('progress', undefined, 'gf-vid-prog'); vidProg.max = 100; vidProg.value = 0; vidProg.hidden = true;
+      vidHead.append(vidBtn, vidInp);
+      if (d.video) {
+        const rmVidBtn = el('button', '✕ Remover vídeo atual', 'adm-btn is-danger-ghost');
+        rmVidBtn.type = 'button';
+        rmVidBtn.onclick = () => { removeVideo = true; uploadedVideoId = ''; rmVidBtn.remove(); vidStatus.textContent = 'Vídeo atual marcado para remoção ao salvar.'; };
+        vidHead.append(rmVidBtn);
+      }
+      vidBtn.onclick = () => {
+        if (videoUploading) return;
+        if (!window.OpyUploader?.uploadFile) { toast('Uploader de vídeo indisponível.', true); return; }
+        vidInp.click();
+      };
+      vidInp.onchange = async () => {
+        const file = vidInp.files?.[0];
+        vidInp.value = '';
+        if (!file) return;
+        videoUploading = true; vidBtn.disabled = true; vidProg.hidden = false; vidProg.value = 5;
+        vidStatus.textContent = 'Carregando e otimizando vídeo no Etnias…';
+        try {
+          const res = await window.OpyUploader.uploadFile(file, {
+            kind: 'video', context: 'guardiao', waitForReady: true,
+            onProgress: p => {
+              vidProg.value = Math.max(0, Math.min(100, Number(p?.percent) || 0));
+              vidStatus.textContent = p?.label || `Enviando vídeo… ${vidProg.value}%`;
+            }
+          });
+          uploadedVideoId = res?.mediaId || '';
+          removeVideo = false;
+          vidStatus.textContent = `✓ Vídeo otimizado pronto para salvar (${file.name})`;
+        } catch (err) {
+          toast(err?.message || 'Erro ao enviar vídeo.', true);
+          vidStatus.textContent = 'Erro ao otimizar vídeo. Tente novamente.';
+        } finally {
+          videoUploading = false; vidBtn.disabled = false; vidProg.hidden = true;
+        }
+      };
+      vidSec.append(vidHead, vidStatus, vidProg);
+
+      const foot = el('div', undefined, 'adm-actions');
+      const saveBtn = el('button', '💾 Salvar alterações', 'adm-btn is-primary');
+      saveBtn.type = 'submit';
+      const cancelBtn = el('button', 'Cancelar', 'adm-btn');
+      cancelBtn.type = 'button';
+      cancelBtn.onclick = () => { editingDenunciaId = ''; render(); };
+      foot.append(saveBtn, cancelBtn);
+
+      form.append(g1, lDesc, lCosmo, imgSec, vidSec, foot);
+      form.onsubmit = async ev => {
+        ev.preventDefault();
+        if (videoUploading) { toast('Aguarde o vídeo terminar de otimizar.', true); return; }
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Salvando…';
+        try {
+          await act({
+            action: 'guardiao_admin_denuncia_edit',
+            id: d.id,
+            tipo: sTipo.value,
+            data_ocorrencia: iData.value,
+            comunidade: iCom.value.trim(),
+            latitude: iLat.value,
+            longitude: iLng.value,
+            descricao: tDesc.value.trim(),
+            cosmovisao: tCosmo.value.trim(),
+            ...(newImages.length ? { images: newImages } : {}),
+            ...(removedImageIds.size ? { removeImageIds: [...removedImageIds] } : {}),
+            ...(uploadedVideoId ? { uploadedVideoId } : {}),
+            ...(removeVideo ? { removeVideo: true } : {})
+          }, 'Denúncia atualizada com sucesso!');
+          editingDenunciaId = '';
+        } catch {
+          saveBtn.disabled = false;
+          saveBtn.textContent = '💾 Salvar alterações';
+        }
+      };
+      card.append(form);
+    };
 
     // Cofre de Curadoria: exige reautenticação (senha ou 2FA) antes de exibir denúncias e auditoria
     if (ga.vaultUnlocked === false) {
@@ -311,7 +504,7 @@
           if (!isRevealed) {
             const shield = el('div', undefined, 'gf-evidence-shield');
             shield.append(
-              el('span', '🔒 Evidências protegidas (relato, fotos, áudio e coordenadas ocultos até abertura)'),
+              el('span', '🔒 Evidências protegidas (relato, fotos, vídeo, áudio e coordenadas ocultos até abertura)'),
               btn('👁️ Revelar evidência (registra na auditoria)', async () => {
                 revealedIds.add(d.id);
                 render();
@@ -347,8 +540,14 @@
             if (d.audio) {
               const aud = document.createElement('audio');
               aud.controls = true; aud.preload = 'none'; aud.src = d.audio;
-              aud.style.width = '100%'; aud.style.marginTop = '8px';
+              aud.className = 'gf-den-audio-player';
               card.append(aud);
+            }
+            if (d.video) {
+              const vid = document.createElement('video');
+              vid.controls = true; vid.playsInline = true; vid.preload = 'none'; vid.src = d.video;
+              vid.className = 'gf-vid-player';
+              card.append(vid);
             }
             if (d.imagens?.length) {
               const gal = el('div', undefined, 'gf-photo-grid');
@@ -419,6 +618,13 @@
               }));
             }
           }
+          if (isGeneral || roleInfo.role === 'lideranca' || perms.analisarDenuncia !== false) {
+            actions.append(btn(editingDenunciaId === d.id ? '✕ Fechar edição' : '✏️ Editar', () => {
+              editingDenunciaId = editingDenunciaId === d.id ? '' : d.id;
+              revealedIds.add(d.id);
+              render();
+            }));
+          }
           if (isGeneral) {
             actions.append(btn('Excluir', async () => {
               const r = await ask({ title: 'Excluir denúncia definitivamente', help: 'Esta ação remove a denúncia do banco e fica registrada na auditoria.', confirm: 'Excluir', danger: true });
@@ -426,6 +632,7 @@
             }, 'is-danger'));
           }
           card.append(actions);
+          if (editingDenunciaId === d.id) openEditForm(card, d);
           box.append(card);
         });
       }
