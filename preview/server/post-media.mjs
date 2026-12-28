@@ -23,7 +23,8 @@ export function retirarPublicacao(state, post) {
   if (livres.size) {
     for (const s of state.stories || []) usado(s.media?.id);
     for (const m of state.dms || []) usado(m.media?.id);
-    for (const lista of ['denuncias', 'pontos', 'trilhas', 'vegetacao']) for (const x of state.guardiao?.[lista] || []) [...(x.imageIds || []), x.audioId].forEach(usado);
+    for (const lista of ['denuncias', 'pontos', 'trilhas', 'vegetacao']) for (const x of state.guardiao?.[lista] || []) [...(x.imageIds || []), x.audioId, x.videoId].forEach(usado);
+    for (const e of state.biomas?.especies || []) usado(e.videoId);
   }
   return [...livres];
 }

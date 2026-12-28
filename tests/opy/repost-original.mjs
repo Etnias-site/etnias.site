@@ -120,7 +120,7 @@ test('repost: retirar a publicação não apaga a foto que um registro do Guardi
 });
 
 test('repost: fica no servidor o arquivo que um story, uma mensagem ou um registro do Guardião ainda usa', () => {
-  const original = { id: 'o', media: { id: 'story' }, photos: ['story', 'mensagem', 'ponto', 'livre'].map(id => ({ id })), audio: { id: 'trilha' } };
-  const state = { posts: [original, { id: 'r', repostOf: { ...original } }], stories: [{ media: { id: 'story' } }], dms: [{ text: 'oi' }, { media: { id: 'mensagem' } }], guardiao: { pontos: [{ imageIds: ['ponto'] }], trilhas: [{ audioId: 'trilha' }] } };
+  const original = { id: 'o', media: { id: 'story' }, photos: ['story', 'mensagem', 'ponto', 'denuncia', 'especie', 'livre'].map(id => ({ id })), audio: { id: 'trilha' } };
+  const state = { posts: [original, { id: 'r', repostOf: { ...original } }], stories: [{ media: { id: 'story' } }], dms: [{ text: 'oi' }, { media: { id: 'mensagem' } }], guardiao: { pontos: [{ imageIds: ['ponto'] }], trilhas: [{ audioId: 'trilha' }], denuncias: [{ videoId: 'denuncia' }] }, biomas: { especies: [{}, { videoId: 'especie' }] } };
   assert.deepEqual(retirarPublicacao(state, original), ['livre']);
 });
