@@ -3,6 +3,8 @@
 import { legacyPhoneToE164 } from './phone.mjs';
 import { recoveryChannelsStatus } from './recovery.mjs';
 import { sendWahaText } from './whatsapp.mjs';
+import { isEnvAdmin } from './rbac.mjs';
+import { roleOf } from './admin.mjs';
 
 function cleanStr(v, max = 200) {
   return String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -48,11 +50,12 @@ function matchesTerritory(gestor, denuncia, routing) {
   return false;
 }
 
-export function resolveAlertRecipients(state, denuncia, routing = {}) {
+export function resolveAlertRecipients(state, denuncia, routing = {}, env = process.env) {
   const g = state?.guardiao || {};
   const gestores = Array.isArray(g.gestores) ? g.gestores : [];
   const accounts = Array.isArray(state?.accounts) ? state.accounts : [];
   const accById = new Map(accounts.map(a => [a.id, a]));
+  const gestorByUserId = new Map(gestores.filter(m => m && m.userId).map(m => [m.userId, m]));
 
   const emails = new Map();
   const whatsapps = new Map();
@@ -75,6 +78,27 @@ export function resolveAlertRecipients(state, denuncia, routing = {}) {
       const ph = legacyPhoneToE164(m.alertWhatsapp || acc?.phone || '');
       if (ph && !whatsapps.has(ph)) {
         whatsapps.set(ph, { phone: ph, name: nome, gestorId: m.id, userId: m.userId });
+      }
+    }
+  }
+
+  // Inclui automaticamente administradores gerais da plataforma mesmo que não estejam em state.guardiao.gestores.
+  for (const acc of accounts) {
+    if (!acc || !acc.id) continue;
+    if (!(isEnvAdmin(acc, env) || roleOf(acc) === 'admin')) continue;
+    const gm = gestorByUserId.get(acc.id);
+    if (gm && gm.status && gm.status !== 'ativo') continue;
+    const nome = cleanStr(gm?.nomeCompleto || acc.name || 'Administrador', 80);
+    if (!gm || gm.notificarEmail !== false) {
+      const em = cleanStr(gm?.alertEmail || acc.googleKey || acc.email || '', 120).toLowerCase();
+      if (em && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em) && !emails.has(em)) {
+        emails.set(em, { email: em, name: nome, gestorId: gm?.id || '', userId: acc.id });
+      }
+    }
+    if (!gm || gm.notificarWhatsapp !== false) {
+      const ph = legacyPhoneToE164(gm?.alertWhatsapp || acc.phone || '');
+      if (ph && !whatsapps.has(ph)) {
+        whatsapps.set(ph, { phone: ph, name: nome, gestorId: gm?.id || '', userId: acc.id });
       }
     }
   }
@@ -195,7 +219,7 @@ export async function sendGuardiaoWhatsApp({ toPhone, text }, { env = process.en
 
 export async function dispatchGuardiaoDenunciaAlerts({ state, denuncia, routing = {}, env = process.env, fetchImpl = fetch } = {}) {
   const status = recoveryChannelsStatus(env);
-  const recipients = resolveAlertRecipients(state, denuncia, routing);
+  const recipients = resolveAlertRecipients(state, denuncia, routing, env);
   const msg = buildDenunciaAlertMessage(denuncia, routing, env.OPY_PUBLIC_URL || 'https://etnias.site');
 
   let emailEnviados = 0;
