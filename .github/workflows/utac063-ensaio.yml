@@ -1,4 +1,4 @@
-# UTAC 063, TEMPORÁRIO: sai no fecho. Prova o scripts/reparo-d72.js em Linux, na imagem do site e com um banco inventado.
+# UTAC 063, TEMPORÁRIO: sai no fecho. Prova o scripts/reparo-d72.js e o passo do medir-vps que o usa, em Linux e com um banco inventado.
 # Sem segredos, sem o ambiente production e sem ligação à VPS.
 name: utac063-ensaio
 
@@ -13,19 +13,21 @@ jobs:
   ensaio:
     name: utac063-ensaio
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: O medir-vps fixa este script e só simula
+      - name: O medir-vps fixa este script e os limites autorizados
         run: |
           set -euo pipefail
           grep -qx "          SCRIPT_SHA256: $(sha256sum scripts/reparo-d72.js | cut -d' ' -f1)" .github/workflows/medir-vps.yml
-          [ "$(grep -o 'MODO=[a-z]*' .github/workflows/medir-vps.yml | sort -u)" = MODO=simular ]
+          [ "$(grep -oE '(MODO|MAX_[A-Z]+)=[^ ]*' .github/workflows/medir-vps.yml | xargs)" = 'MODO=gravar MAX_CONTAS=28 MAX_COPIAS=7' ]
       - name: Ensaio em Linux, na imagem do site
         run: |
           imagem="$(sed -n 's/^FROM //p' deploy/opy/Dockerfile | head -1)"
           docker run --rm --user node --network none -v "$PWD:/app:ro" -w /app "$imagem" node --no-warnings scripts/reparo-d72.teste.mjs
+      - name: Ensaio do passo inteiro, com o site e o Docker a sério
+        run: bash scripts/reparo-d72.ensaio.sh
