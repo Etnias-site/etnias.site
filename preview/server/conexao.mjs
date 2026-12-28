@@ -565,6 +565,7 @@ export function conexaoAction(state, account, body, upload = null, now = Date.no
         extras.unshift(account.avatarId);
       }
       account.avatarId = pid;
+      delete account.avatarUrl; // a foto do Etnias antigo tem prioridade nas leituras
       account.profilePhotos = [...new Set(extras)].slice(0, 2);
       return { profilePhotos: profilePhotosOf(account) };
     }
@@ -578,7 +579,7 @@ export function conexaoAction(state, account, body, upload = null, now = Date.no
         if (next) account.avatarId = next;
       } else if (account.avatarId === pid) {
         removedIds.push(pid);
-        delete account.avatarId;
+        delete account.avatarId; delete account.avatarUrl;
         const next = (account.profilePhotos || []).shift();
         if (next) account.avatarId = next;
       } else if (Array.isArray(account.profilePhotos) && account.profilePhotos.includes(pid)) {

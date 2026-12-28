@@ -3,7 +3,7 @@
 // visibilidade pública/privada de comunidades e publicações, aprovação prévia opcional de posts,
 // suspensão temporária/bloqueio de integrantes, estatísticas e gerenciamento completo de moderadores (22 permissões).
 import { randomUUID, randomBytes } from 'node:crypto';
-import { orphanMediaIds } from './post-media.mjs';
+import { retirarPublicacao } from './post-media.mjs';
 import { activeTeamEntry, hasPerm as hasCentralPerm } from './rbac.mjs';
 import { roleOf as centralRoleOf } from './admin.mjs';
 import {
@@ -1187,9 +1187,7 @@ export function communityAction(state, me, body, upload = null, env = process.en
       recordModLog(c, mine, me.name || 'Equipe', 'Aprovou publicação pendente', `id:${post.authorId}`, 'aprovada');
       return {};
     }
-    const remaining = state.posts.filter(p => p.id !== post.id);
-    const removedIds = orphanMediaIds(post, remaining);
-    state.posts = remaining;
+    const removedIds = retirarPublicacao(state, post);
     recordModLog(c, mine, me.name || 'Equipe', 'Recusou publicação pendente', `id:${post.authorId}`, 'recusada');
     return { removedIds };
   }
@@ -1207,9 +1205,7 @@ export function communityAction(state, me, body, upload = null, env = process.en
     if (!hasModPerm(c, mine, 'posts_delete')) fail(403, 'Você não tem permissão para excluir publicações da comunidade.');
     const post = (state.posts || []).find(p => p.id === body.postId && p.communityId === c.id);
     if (!post) fail(404, 'Publicação não encontrada nesta comunidade.');
-    const remaining = state.posts.filter(p => p.id !== post.id);
-    const removedIds = orphanMediaIds(post, remaining);
-    state.posts = remaining;
+    const removedIds = retirarPublicacao(state, post);
     if (c.pinnedPostId === post.id) delete c.pinnedPostId;
     remember(c, mine, 'post_removed', `id:${post.authorId}`, { excerpt: (post.text || 'Publicação com mídia').slice(0, 120) });
     recordModLog(c, mine, me.name || 'Equipe', 'Excluiu publicação da comunidade', `id:${post.authorId}`, 'excluida');
