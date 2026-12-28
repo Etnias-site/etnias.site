@@ -163,7 +163,7 @@ export default async function guestCallHandler(req, res) {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     try {
       if (req.method === 'GET') {
-        const state = await readState();
+        const { data: state } = await readState();
         const view = guestCallView(state, url.searchParams, process.env);
         res.statusCode = 200;
         return res.end(JSON.stringify(view));
@@ -197,7 +197,7 @@ export default async function guestCallHandler(req, res) {
     const inviteToken = String(url.searchParams.get('t') || url.searchParams.get('invite') || '').trim();
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     try {
-      const state = await readState();
+      const { data: state } = await readState();
       const view = guestCallView(state, new URLSearchParams({ callId, t: inviteToken }), process.env, Date.now(), true);
       res.statusCode = 200;
       return res.end(req.method === 'HEAD' ? undefined : renderGuestPage({ callId, inviteToken, room: view.room }));
