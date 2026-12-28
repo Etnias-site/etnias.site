@@ -207,6 +207,10 @@ export function orgAdminView(state, viewer, env = process.env) {
     invites: org.invites,
     auditLog: perms.org_audit_view || perms.audit_view ? org.auditLog.slice(0, 150) : [],
     settings: org.settings,
+    candidateAccounts: (state.accounts || [])
+      .filter(a => !a.deactivatedAt)
+      .map(a => ({ id: a.id, name: a.name || '', username: a.username || '' }))
+      .sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username, 'pt-BR')),
     updatedAt: org.updatedAt || Date.now()
   };
 }
@@ -283,8 +287,19 @@ export function orgAction(state, actor, body, env = process.env) {
       if (bondTypeId && !org.bondTypes.some(b => b.id === bondTypeId)) fail(400, 'Tipo de vínculo inválido.');
       const roleIds = Array.isArray(body.roleIds) ? [...new Set(body.roleIds.map(x => plain(x, 80)).filter(id => org.roles.some(r => r.id === id)))] : [];
       const primaryRoleId = roleIds.includes(plain(body.primaryRoleId, 80)) ? plain(body.primaryRoleId, 80) : (roleIds[0] || '');
-      const accountId = plain(body.accountId, 80);
-      if (accountId && !(state.accounts || []).some(a => a.id === accountId)) fail(400, 'Conta vinculada não encontrada.');
+      const rawAccRef = plain(body.accountId || body.accountQuery || '', 120);
+      let accountId = '';
+      if (rawAccRef) {
+        const cleanId = rawAccRef.replace(/^id:/i, '');
+        const normQ = rawAccRef.replace(/^@/, '').toLowerCase();
+        const foundAcc = (state.accounts || []).find(a =>
+          a.id === cleanId ||
+          (a.username || '').toLowerCase() === normQ ||
+          (a.email || '').toLowerCase() === normQ
+        );
+        if (!foundAcc) fail(400, 'Conta vinculada não encontrada. Verifique o nome, @usuário ou e-mail.');
+        accountId = foundAcc.id;
+      }
       const status = ORG_STATUSES.includes(body.status) ? body.status : 'active';
       const orgAccessLevel = ORG_ACCESS_LEVELS.some(l => l.id === body.orgAccessLevel) ? body.orgAccessLevel : 'member';
       const pp = body.publicProfile && typeof body.publicProfile === 'object' ? body.publicProfile : {};

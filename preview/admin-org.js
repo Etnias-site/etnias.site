@@ -99,14 +99,31 @@
       iPhoto.maxLength = 500; iPhoto.placeholder = 'URL da foto ou deixe vazio para usar a da conta vinculada';
       iPhoto.value = existing?.photo || '';
 
+      const accWrap = el('div');
+      const iAccFilter = document.createElement('input');
+      iAccFilter.type = 'search';
+      iAccFilter.placeholder = 'Filtrar conta por nome ou @usuário…';
       const sAccount = document.createElement('select');
-      sAccount.append(new Option('— Sem vínculo com perfil pessoal —', ''));
-      for (const p of (data.people || [])) {
-        const id = String(p.key || '').replace(/^id:/, '');
-        if (!id) continue;
-        sAccount.append(new Option(`${p.name}${p.username ? ' (@' + p.username + ')' : ''}`, id));
-      }
-      sAccount.value = existing?.accountId || '';
+      const allAccs = Array.isArray(org.candidateAccounts) && org.candidateAccounts.length
+        ? org.candidateAccounts
+        : (data.people || []).map(p => ({ id: String(p.key || '').replace(/^id:/, ''), name: p.name || '', username: p.username || '' })).filter(a => a.id);
+      const paintAccOpts = (q = '') => {
+        const curVal = sAccount.value || existing?.accountId || '';
+        const term = q.trim().toLowerCase().replace(/^@/, '');
+        sAccount.replaceChildren(new Option('— Sem vínculo com perfil pessoal —', ''));
+        for (const a of allAccs) {
+          if (term && a.id !== curVal && !`${a.name} ${a.username}`.toLowerCase().includes(term)) continue;
+          sAccount.append(new Option(`${a.name || a.username}${a.username ? ' (@' + a.username + ')' : ''}`, a.id));
+        }
+        sAccount.value = curVal;
+      };
+      paintAccOpts('');
+      iAccFilter.oninput = () => paintAccOpts(iAccFilter.value);
+      sAccount.onchange = () => {
+        const found = allAccs.find(a => a.id === sAccount.value);
+        if (found && !iName.value.trim()) iName.value = found.name || found.username || '';
+      };
+      accWrap.append(iAccFilter, sAccount);
 
       const sDept = document.createElement('select');
       sDept.append(new Option('— Sem departamento —', ''));
@@ -171,7 +188,7 @@
       grid.append(
         field('Nome completo *', iName),
         field('Foto (URL)', iPhoto),
-        field('Vincular conta no Etnias (opcional)', sAccount),
+        field('Vincular conta no Etnias (opcional)', accWrap),
         field('Departamento', sDept),
         field('Categoria institucional', sCat),
         field('Tipo de vínculo (interno)', sBond),

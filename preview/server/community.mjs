@@ -1684,7 +1684,17 @@ export default async function handler(req, res) {
     if (eventUploadActions.includes(body.action)) upload = await eventsPrepareUpload(body, signedIn, { mediaInput, saveMedia });
     if (jobUploadActions.includes(body.action)) upload = await jobsPrepareUpload(body, signedIn, { mediaInput, saveMedia });
     if (coletaUploadActions.includes(body.action)) upload = await coletaPrepareUpload(body, signedIn, { mediaInput, saveMedia });
-    if (guardiaoUploadActions.includes(body.action)) upload = await guardiaoPrepareUpload(body, { mediaInput, saveMedia });
+    if (guardiaoUploadActions.includes(body.action)) {
+      upload = await guardiaoPrepareUpload(body, { mediaInput, saveMedia });
+      if (body.uploadedVideoId) {
+        const claimedVid = await claimUploadedMedia(localDataDir(), signedIn.id, body.uploadedVideoId, ['video']);
+        upload.videoId = claimedVid.id;
+      }
+    }
+    if (body.action === 'biomas_especie_create' && body.uploadedVideoId) {
+      const claimedVid = await claimUploadedMedia(localDataDir(), signedIn.id, body.uploadedVideoId, ['video']);
+      body.videoId = claimedVid.id;
+    }
     if (fotogravosUploadActions.has(body.action)) upload = await fotogravosPrepareUpload(body, { mediaInput, saveMedia, dataDir: localDataDir() });
     if (extrasUploadActions.includes(body.action)) upload = await extrasPrepareUpload(body, signedIn, { mediaInput, saveMedia });
     // MEGA-UTAC3 A: comentário aceita `media` (até 4 fotos, mesmo formato inline das outras ações); salvas antes da escrita e apagadas se a ação falhar.
@@ -1820,7 +1830,7 @@ export default async function handler(req, res) {
       if (groupCallActions.includes(body.action)) { gcallResult = groupCallAction(state, me, body); if (gcallResult.notify?.length) pushNotice = { to: gcallResult.notify, payload: gcallResult.push }; return; }
       if (liveActions.includes(body.action)) { liveResult = liveAction(state, me, body); if (liveResult.notify?.length) pushNotice = { to: liveResult.notify, payload: liveResult.push }; return; }
       if (guardiaoAdminActions.includes(body.action)) {
-        guardiaoAdminResult = guardiaoAdminAction(state, currentAccount, body);
+        guardiaoAdminResult = guardiaoAdminAction(state, currentAccount, body, process.env, Date.now(), upload);
         if (guardiaoAdminResult?.removedIds) removedIds.push(...guardiaoAdminResult.removedIds);
         if (guardiaoAdminResult?.broadcastPush) {
           const bp = guardiaoAdminResult.broadcastPush;
