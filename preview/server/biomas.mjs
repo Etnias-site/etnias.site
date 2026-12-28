@@ -12,6 +12,38 @@ export const biomasActions = [
   'biomas_observacao_add',
   'biomas_especie_status',
   'biomas_especie_delete',
+  'biomas_fonte_vincular',
+  'biomas_ia_sugerir',
+];
+
+export const FONTES_OFICIAIS = [
+  { id: 'icmbio', nome: 'ICMBio · Livro Vermelho', escopo: 'Fauna e Flora ameaçadas do Brasil', url: 'https://salve.icmbio.gov.br/', licenca: 'Dados Públicos · ICMBio' },
+  { id: 'sibbr', nome: 'SiBBr · Biodiversidade Brasileira', escopo: 'Ocorrências georreferenciadas de fauna e flora', url: 'https://www.sibbr.gov.br/', licenca: 'CC BY 4.0 / SiBBr' },
+  { id: 'flora_funga', nome: 'Flora e Funga do Brasil (JBRJ)', escopo: 'Catálogo taxonômico oficial de plantas nativas', url: 'https://floradobrasil.jbrj.gov.br/', licenca: 'CC BY 4.0 · JBRJ' },
+  { id: 'ibge', nome: 'IBGE · Biomas e Vegetação', escopo: 'Limites oficiais dos 6 biomas e malha territorial', url: 'https://www.ibge.gov.br/geociencias/informacoes-ambientais/estudos-ambientais/15842-biomas.html', licenca: 'Dados Abertos · IBGE' },
+  { id: 'mapbiomas', nome: 'MapBiomas Alerta', escopo: 'Monitoramento de desmatamento, fogo e uso da terra', url: 'https://alerta.mapbiomas.org/', licenca: 'CC BY-SA 4.0 · MapBiomas' },
+  { id: 'horus', nome: 'Instituto Hórus', escopo: 'Base Nacional de Espécies Exóticas Invasoras', url: 'https://bd.institutohorus.org.br/', licenca: 'Dados Públicos · Instituto Hórus' },
+];
+
+const CATALOGO_IA_BRASIL = [
+  { reino: 'fauna', nomePopular: 'Onça-pintada', nomeCientifico: 'Panthera onca', bioma: 'amazonia', conservacao: 'vulneravel', categoria: 'Mamífero', habitat: 'Florestas densas, várzeas e margens de rios', palavras: ['onca', 'pintada', 'felino', 'jaguar', 'panthera', 'manchas', 'pegada'] },
+  { reino: 'fauna', nomePopular: 'Arara-azul-grande', nomeCientifico: 'Anodorhynchus hyacinthinus', bioma: 'pantanal', conservacao: 'ameacada', categoria: 'Ave', habitat: 'Acurizais, bocaiuvais e matas de galeria', palavras: ['arara', 'azul', 'ave', 'passaro', 'bico', 'pena', 'anodorhynchus'] },
+  { reino: 'fauna', nomePopular: 'Arara-vermelha-grande', nomeCientifico: 'Ara chloropterus', bioma: 'amazonia', conservacao: 'nativa', categoria: 'Ave', habitat: 'Florestas tropicais e cerradões preservados', palavras: ['arara', 'vermelha', 'ave', 'passaro', 'ara', 'chloropterus'] },
+  { reino: 'fauna', nomePopular: 'Lobo-guará', nomeCientifico: 'Chrysocyon brachyurus', bioma: 'cerrado', conservacao: 'vulneravel', categoria: 'Mamífero', habitat: 'Campos limpos, veredas e cerrado aberto', palavras: ['lobo', 'guara', 'canideo', 'cerrado', 'lobeira', 'pernas'] },
+  { reino: 'fauna', nomePopular: 'Peixe-boi-da-amazônia', nomeCientifico: 'Trichechus inunguis', bioma: 'hidrico', conservacao: 'vulneravel', categoria: 'Mamífero aquático', habitat: 'Rios, lagos de várzea e igarapés amazônicos', palavras: ['peixe', 'boi', 'aquatico', 'rio', 'lago', 'trichechus', 'manati'] },
+  { reino: 'fauna', nomePopular: 'Boto-cor-de-rosa', nomeCientifico: 'Inia geoffrensis', bioma: 'hidrico', conservacao: 'ameacada', categoria: 'Mamífero aquático', habitat: 'Rios da bacia amazônica e igapós', palavras: ['boto', 'rosa', 'rio', 'golfinho', 'inia', 'aquatico'] },
+  { reino: 'fauna', nomePopular: 'Tatu-bola-da-caatinga', nomeCientifico: 'Tolypeutes tricinctus', bioma: 'caatinga', conservacao: 'ameacada', categoria: 'Mamífero', habitat: 'Caatinga arbustiva e áreas de transição', palavras: ['tatu', 'bola', 'caatinga', 'carapaca', 'tolypeutes'] },
+  { reino: 'fauna', nomePopular: 'Mico-leão-dourado', nomeCientifico: 'Leontopithecus rosalia', bioma: 'mata_atlantica', conservacao: 'ameacada', categoria: 'Primata', habitat: 'Florestas de baixada da Mata Atlântica', palavras: ['mico', 'leao', 'dourado', 'macaco', 'primata', 'mata'] },
+  { reino: 'fauna', nomePopular: 'Gavião-real (Harpia)', nomeCientifico: 'Harpia harpyja', bioma: 'amazonia', conservacao: 'vulneravel', categoria: 'Ave de rapina', habitat: 'Dossel de florestas primárias preservadas', palavras: ['gaviao', 'harpia', 'aguia', 'rapina', 'ave', 'ninho', 'castanheira'] },
+  { reino: 'fauna', nomePopular: 'Cardeal-amarelo', nomeCientifico: 'Gubernatrix cristata', bioma: 'pampa', conservacao: 'ameacada', categoria: 'Ave', habitat: 'Campos abertos e espinilhos do Pampa', palavras: ['cardeal', 'amarelo', 'ave', 'pampa', 'passaro'] },
+  { reino: 'fauna', nomePopular: 'Tartaruga-verde', nomeCientifico: 'Chelonia mydas', bioma: 'costeiro_marinho', conservacao: 'vulneravel', categoria: 'Réptil marinho', habitat: 'Recifes, bancos de algas e litoral brasileiro', palavras: ['tartaruga', 'verde', 'marinha', 'mar', 'costa', 'praia', 'chelonia'] },
+  { reino: 'flora', nomePopular: 'Castanheira-da-amazônia', nomeCientifico: 'Bertholletia excelsa', bioma: 'amazonia', conservacao: 'ameacada', categoria: 'Árvore nativa', habitat: 'Florestas de terra firme não alagáveis', palavras: ['castanheira', 'castanha', 'ourico', 'arvore', 'bertholletia', 'amazonia'] },
+  { reino: 'flora', nomePopular: 'Açaizeiro', nomeCientifico: 'Euterpe oleracea', bioma: 'amazonia', conservacao: 'nativa', categoria: 'Palmeira nativa', habitat: 'Várzeas, igapós e margens de rios', palavras: ['acai', 'acaizeiro', 'palmeira', 'fruto', 'roxo', 'euterpe', 'varzea'] },
+  { reino: 'flora', nomePopular: 'Pau-brasil', nomeCientifico: 'Paubrasilia echinata', bioma: 'mata_atlantica', conservacao: 'ameacada', categoria: 'Árvore nativa', habitat: 'Floresta ombrófila densa e matas de tabuleiro', palavras: ['pau', 'brasil', 'arvore', 'vagem', 'madeira', 'paubrasilia'] },
+  { reino: 'flora', nomePopular: 'Pequizeiro', nomeCientifico: 'Caryocar brasiliense', bioma: 'cerrado', conservacao: 'nativa', categoria: 'Árvore nativa', habitat: 'Cerrado sentido restrito e cerradão', palavras: ['pequi', 'pequizeiro', 'cerrado', 'fruto', 'amarelo', 'arvore', 'caryocar'] },
+  { reino: 'flora', nomePopular: 'Mandacaru', nomeCientifico: 'Cereus jamacaru', bioma: 'caatinga', conservacao: 'nativa', categoria: 'Cactácea nativa', habitat: 'Solos pedregosos e semiárido da Caatinga', palavras: ['mandacaru', 'cacto', 'espinho', 'caatinga', 'flor', 'cereus'] },
+  { reino: 'flora', nomePopular: 'Vitória-régia', nomeCientifico: 'Victoria amazonica', bioma: 'hidrico', conservacao: 'nativa', categoria: 'Planta aquática', habitat: 'Lagos calmos e igapós da bacia amazônica', palavras: ['vitoria', 'regia', 'aquatica', 'folha', 'lago', 'victoria', 'flor'] },
+  { reino: 'flora', nomePopular: 'Capim-gordura (Invasora)', nomeCientifico: 'Melinis minutiflora', bioma: 'cerrado', conservacao: 'invasora', categoria: 'Gramínea invasora', habitat: 'Bordas de mata e áreas degradadas', palavras: ['capim', 'gordura', 'invasora', 'graminea', 'mato', 'melinis'] },
 ];
 
 export const BIOMAS_CATALOGO = [
@@ -53,6 +85,37 @@ function fail(status, message) {
 
 function cleanStr(v, max = 300) {
   return String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+function normText(v) {
+  return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const la1 = Number(lat1), ln1 = Number(lng1), la2 = Number(lat2), ln2 = Number(lng2);
+  if (![la1, ln1, la2, ln2].every(Number.isFinite)) return null;
+  const R = 6371;
+  const toRad = d => (d * Math.PI) / 180;
+  const dLat = toRad(la2 - la1);
+  const dLng = toRad(ln2 - ln1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(la1)) * Math.cos(toRad(la2)) * Math.sin(dLng / 2) ** 2;
+  return Number((2 * R * Math.asin(Math.min(1, Math.sqrt(a)))).toFixed(1));
+}
+
+export function buildFonteLinks(esp) {
+  const q = encodeURIComponent(cleanStr(esp?.nomeCientifico || esp?.nomePopular, 120));
+  if (!q) return [];
+  const links = [
+    { id: 'sibbr', label: 'SiBBr', url: `https://collectory.sibbr.gov.br/collectory/?q=${q}` },
+    { id: 'icmbio', label: 'ICMBio / SALVE', url: `https://salve.icmbio.gov.br/#/consulta-publica?q=${q}` },
+  ];
+  if (esp?.reino === 'flora') {
+    links.push({ id: 'flora_funga', label: 'Flora e Funga', url: `https://floradobrasil.jbrj.gov.br/consulta/index.html#CondicaoTaxonCP` });
+  }
+  if (esp?.fonteUrl && /^https:\/\//i.test(esp.fonteUrl)) {
+    links.unshift({ id: 'verificada', label: 'Fonte oficial vinculada', url: esp.fonteUrl });
+  }
+  return links;
 }
 
 // Classificação geográfica aproximada do bioma brasileiro a partir de (lat, lng).
@@ -314,8 +377,191 @@ export function projectEspecie(state, me, esp) {
     biomaNome: biomaObj.nome,
     biomaCor: biomaObj.cor,
     biomaEmoji: biomaObj.emoji,
+    linksOficiais: buildFonteLinks(esp),
     canModerate: !!isStaff || (me?.id && getGuardiaoRole(state, me).isActive && esp.povoId && getGuardiaoRole(state, me).povoId === esp.povoId),
     canDelete: !!isStaff || (me?.id && esp.autor_key === `id:${me.id}`),
+  };
+}
+
+// Entrega 2 — Cruzamento automático de denúncias ambientais com o inventário de biodiversidade.
+export function biomasCruzamento(state, filtros = {}, me = null, now = Date.now()) {
+  const b = ensureBiomas(state, now);
+  const biomaF = cleanStr(filtros.bioma, 40);
+  const terraF = cleanStr(filtros.terraId, 80);
+  const especiesAtivas = b.especies.filter(e => e.status !== 'rejeitado');
+  const denuncias = ((state.guardiao && state.guardiao.denuncias) || []).filter(d => {
+    if (!d || d.status === 'rejeitado') return false;
+    if (terraF && d.terraId !== terraF) return false;
+    if (biomaF && detectarBioma(d.latitude, d.longitude) !== biomaF) return false;
+    return true;
+  });
+
+  const especiesEmRiscoIds = new Set();
+  const alertas = [];
+  let denunciasSemCruzamento = 0;
+
+  for (const d of denuncias.slice(0, 60)) {
+    const denBioma = detectarBioma(d.latitude, d.longitude);
+    const afetadas = [];
+    for (const esp of especiesAtivas) {
+      if (biomaF && esp.bioma !== biomaF) continue;
+      let motivo = '';
+      let distanciaKm = null;
+      if (d.terraId && esp.terraId && d.terraId === esp.terraId) {
+        motivo = 'Mesma Terra Indígena';
+      }
+      const dist = haversineKm(d.latitude, d.longitude, esp.latitude, esp.longitude);
+      if (dist !== null && dist <= 80) {
+        distanciaKm = dist;
+        motivo = motivo ? `${motivo} (~${Math.round(dist)} km)` : `Proximidade (~${Math.round(dist)} km)`;
+      } else if (!motivo && esp.bioma === denBioma) {
+        motivo = `Mesmo bioma (${(BIOMAS_CATALOGO.find(x => x.id === denBioma) || BIOMAS_CATALOGO[0]).nome})`;
+      }
+      if (!motivo) continue;
+      const cons = CONSERVACAO_MAP[esp.conservacao] || CONSERVACAO_MAP.nativa;
+      const sensivel = !!cons.sensivel || !!esp.conhecimentoTradicionalProtegido;
+      afetadas.push({
+        id: esp.id,
+        reino: esp.reino,
+        nomePopular: esp.nomePopular,
+        nomeCientifico: esp.nomeCientifico,
+        conservacao: esp.conservacao,
+        conservacaoLabel: cons.label,
+        conservacaoCor: cons.cor,
+        sensivel,
+        // Nunca expõe distância exata de espécie sensível para quem não tem permissão.
+        distanciaKm: sensivel && !canSeeExactCoords(state, me, esp) ? (distanciaKm !== null ? Math.max(10, Math.round(distanciaKm / 10) * 10) : null) : distanciaKm,
+        motivo: sensivel && !canSeeExactCoords(state, me, esp) && distanciaKm !== null ? 'Área de influência (~10+ km · protegida)' : motivo,
+      });
+    }
+    if (!afetadas.length) { denunciasSemCruzamento++; continue; }
+    afetadas.sort((x, y) => Number(y.sensivel) - Number(x.sensivel) || (x.distanciaKm ?? 999) - (y.distanciaKm ?? 999));
+    const ameacadas = afetadas.filter(x => x.sensivel);
+    ameacadas.forEach(x => especiesEmRiscoIds.add(x.id));
+    const grave = ['desmatamento', 'queimada', 'garimpo', 'invasao'].includes(String(d.tipo || ''));
+    const risco = ameacadas.length > 0 && (grave || ameacadas.some(x => x.distanciaKm !== null && x.distanciaKm <= 80))
+      ? 'alto'
+      : (grave || ameacadas.length > 0 ? 'medio' : 'monitoramento');
+    const bmObj = BIOMAS_CATALOGO.find(x => x.id === denBioma) || BIOMAS_CATALOGO[0];
+    alertas.push({
+      denunciaId: d.id,
+      titulo: cleanStr(d.titulo || d.descricao || `Alerta de ${d.tipo || 'monitoramento'}`, 120),
+      tipo: cleanStr(d.tipo, 40) || 'alerta',
+      status: cleanStr(d.status, 24) || 'pendente',
+      bioma: bmObj.id,
+      biomaNome: bmObj.nome,
+      biomaEmoji: bmObj.emoji,
+      terraId: d.terraId || '',
+      risco,
+      riscoLabel: risco === 'alto' ? 'Risco Alto à Biodiversidade' : (risco === 'medio' ? 'Atenção Ambiental' : 'Monitoramento'),
+      totalAfetadas: afetadas.length,
+      ameacadasAfetadas: ameacadas.length,
+      especies: afetadas.slice(0, 6),
+      createdAt: d.createdAt || now,
+    });
+  }
+
+  const ordemRisco = { alto: 0, medio: 1, monitoramento: 2 };
+  alertas.sort((a, b2) => ordemRisco[a.risco] - ordemRisco[b2.risco] || b2.ameacadasAfetadas - a.ameacadasAfetadas);
+  return {
+    resumo: {
+      totalAlertas: alertas.length,
+      riscoAlto: alertas.filter(a => a.risco === 'alto').length,
+      especiesEmRisco: especiesEmRiscoIds.size,
+      denunciasSemCruzamento,
+    },
+    alertas: alertas.slice(0, 20),
+  };
+}
+
+// Entrega 3 — Triagem auxiliar de espécies por foto e pistas (sempre exige validação humana).
+export function sugerirEspeciesIA(state, body = {}, now = Date.now()) {
+  if (body.conhecimentoTradicionalProtegido) {
+    fail(400, 'Registros com conhecimento tradicional protegido nunca são enviados para análise de IA.');
+  }
+  const hasPhoto = (Array.isArray(body.imagens) && body.imagens.length > 0) || Boolean(String(body.imagem || '').trim());
+  const pistasRaw = cleanStr([body.pistas, body.nomePopular, body.habitat, body.fileName].filter(Boolean).join(' '), 300);
+  const lat = Number(body.latitude);
+  const lng = Number(body.longitude);
+  const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  const biomaDetectado = VALID_BIOMAS.has(body.bioma) ? body.bioma : (hasCoords ? detectarBioma(lat, lng) : '');
+  const reinoF = body.reino === 'flora' || body.reino === 'fauna' ? body.reino : '';
+
+  if (!hasPhoto && !pistasRaw && !biomaDetectado) {
+    fail(400, 'Anexe uma foto, selecione o bioma ou informe pistas visuais para receber sugestões.');
+  }
+
+  const b = ensureBiomas(state, now);
+  const tokens = normText(pistasRaw).split(' ').filter(t => t.length >= 2);
+
+  // Combina catálogo brasileiro + inventário aprovado (sem incluir registros com conhecimento tradicional protegido).
+  const poolMap = new Map();
+  for (const item of CATALOGO_IA_BRASIL) {
+    poolMap.set(normText(item.nomePopular), item);
+  }
+  for (const esp of b.especies) {
+    if (esp.status === 'rejeitado' || esp.conhecimentoTradicionalProtegido) continue;
+    const key = normText(esp.nomePopular);
+    if (!poolMap.has(key)) {
+      poolMap.set(key, {
+        reino: esp.reino,
+        nomePopular: esp.nomePopular,
+        nomeCientifico: esp.nomeCientifico,
+        bioma: esp.bioma,
+        conservacao: esp.conservacao,
+        categoria: esp.categoria,
+        habitat: esp.habitat,
+        palavras: normText(`${esp.nomePopular} ${esp.nomeCientifico} ${esp.categoria} ${esp.habitat}`).split(' ').filter(t => t.length >= 3),
+      });
+    }
+  }
+
+  const scored = [];
+  for (const cand of poolMap.values()) {
+    if (reinoF && cand.reino !== reinoF) continue;
+    let score = 28;
+    const reasons = [];
+    if (biomaDetectado && cand.bioma === biomaDetectado) {
+      score += 24;
+      const bm = BIOMAS_CATALOGO.find(x => x.id === biomaDetectado);
+      reasons.push(`Ocorrência típica em ${bm ? bm.nome : biomaDetectado}`);
+    }
+    const hay = normText(`${cand.nomePopular} ${cand.nomeCientifico} ${cand.categoria} ${cand.habitat} ${(cand.palavras || []).join(' ')}`);
+    let hits = 0;
+    for (const tk of tokens) {
+      if (hay.includes(tk)) hits++;
+    }
+    if (hits > 0) {
+      score += Math.min(38, hits * 16);
+      reasons.push(`${hits} correspondência(s) com as características informadas`);
+    }
+    if (hasPhoto) {
+      score += 6;
+      reasons.push('Evidência fotográfica anexada para conferência humana');
+    }
+    const confianca = Math.max(30, Math.min(92, score));
+    scored.push({
+      reino: cand.reino,
+      nomePopular: cand.nomePopular,
+      nomeCientifico: cand.nomeCientifico || '',
+      bioma: cand.bioma,
+      conservacao: cand.conservacao || 'nativa',
+      categoria: cand.categoria || '',
+      habitat: cand.habitat || '',
+      confianca,
+      justificativa: reasons.join(' · ') || 'Espécie de referência do inventário brasileiro',
+      fonte: 'Triagem auxiliar IA (exige validação humana)',
+    });
+  }
+
+  scored.sort((a, b2) => b2.confianca - a.confianca);
+  return {
+    ok: true,
+    validacaoHumanaObrigatoria: true,
+    statusSugerido: 'pendente',
+    biomaDetectado: biomaDetectado || 'amazonia',
+    aviso: 'Sugestão auxiliar de triagem — nunca substitui a validação humana de lideranças, guardiões ou especialistas.',
+    sugestoes: scored.slice(0, 3),
   };
 }
 
@@ -425,8 +671,10 @@ export function biomasView(state, me, params = new URLSearchParams(), now = Date
     biomas: BIOMAS_CATALOGO,
     conservacaoOpcoes: Object.entries(CONSERVACAO_MAP).map(([id, v]) => ({ id, ...v })),
     diagnosticoOpcoes: Object.entries(DIAGNOSTICO_MAP).map(([id, v]) => ({ id, ...v })),
+    fontesOficiais: FONTES_OFICIAIS,
     especies: visible.map(e => projectEspecie(state, me, e)),
     indicadores: biomasIndicadores(state, { bioma: biomaF, uf: ufF, terraId: terraF }, now),
+    cruzamento: biomasCruzamento(state, { bioma: biomaF, terraId: terraF }, me, now),
   };
 }
 
@@ -579,6 +827,27 @@ export function biomasAction(state, me, body, now = Date.now()) {
     b.especies.splice(idx, 1);
     b.auditoria.unshift({ at: now, actor: mine, action: 'delete', id: esp.id, nome: esp.nomePopular });
     return { ok: true, biomas: biomasView(state, me, new URLSearchParams(), now) };
+  }
+
+  if (body.action === 'biomas_fonte_vincular') {
+    const esp = b.especies.find(x => x.id === body.id);
+    if (!esp) fail(404, 'Espécie não encontrada.');
+    const canMod = isStaff || (r.isActive && r.povoId && esp.povoId && r.povoId === esp.povoId);
+    if (!canMod) fail(403, 'Apenas administradores ou lideranças do território podem vincular fontes oficiais.');
+    const fonte = cleanStr(body.fonte, 180);
+    if (fonte.length < 3) fail(400, 'Informe o nome da fonte oficial (ex.: ICMBio, SiBBr, IBGE).');
+    const fonteUrl = cleanStr(body.fonteUrl, 300);
+    if (fonteUrl && !/^https:\/\//i.test(fonteUrl)) fail(400, 'O link oficial deve começar com https://');
+    esp.fonte = fonte;
+    if (fonteUrl) esp.fonteUrl = fonteUrl;
+    if (body.licenca) esp.licenca = cleanStr(body.licenca, 80);
+    esp.verificadoFonteOficial = true;
+    b.auditoria.unshift({ at: now, actor: mine, action: 'fonte_oficial', id: esp.id, nome: esp.nomePopular, fonte });
+    return { ok: true, especie: projectEspecie(state, me, esp), biomas: biomasView(state, me, new URLSearchParams(), now) };
+  }
+
+  if (body.action === 'biomas_ia_sugerir') {
+    return sugerirEspeciesIA(state, body, now);
   }
 
   fail(400, 'Ação BIOMAS desconhecida.');

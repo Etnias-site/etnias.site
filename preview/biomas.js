@@ -156,6 +156,7 @@ function render(host, ctx = {}) {
       ['fauna', '🐾 Fauna'],
       ['flora', '🌿 Flora'],
       ['diagnostico', '🔎 Diagnóstico'],
+      ['cruzamento', '⚡ Cruzamento & Fontes'],
       ['registrar', '➕ Registrar Espécie'],
     ].forEach(([id, lbl]) => {
       const b = el('button', lbl, 'bio-tab' + (subTab === id ? ' is-on' : ''));
@@ -170,6 +171,11 @@ function render(host, ctx = {}) {
 
     if (subTab === 'registrar') {
       paintForm(content, d, terras, povos, organizacoes, toast, reload);
+      return;
+    }
+
+    if (subTab === 'cruzamento') {
+      paintCruzamentoFontes(content, d);
       return;
     }
 
@@ -283,6 +289,16 @@ function buildSpeciesCard(esp, d, toast, reload) {
       fl.append(a);
     });
     card.append(fl);
+  }
+
+  if (Array.isArray(esp.linksOficiais) && esp.linksOficiais.length) {
+    const ext = el('div', undefined, 'bio-ext-links');
+    esp.linksOficiais.forEach(lk => {
+      const a = el('a', `🔗 ${lk.label}`, 'bio-ext-chip');
+      a.href = lk.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      ext.append(a);
+    });
+    card.append(ext);
   }
 
   const foot = el('div', undefined, 'bio-card-foot');
@@ -568,6 +584,82 @@ function paintForm(host, d, terras, povos, organizacoes, toast, reload) {
   mediaGrid.append(rear.b, front.b, mic.b, fileBtn.b);
   mediaBox.append(mediaGrid, fileInp, thumbsEl, audioPrevEl, filesPrevEl, ...(bioVideo ? [bioVideo.el] : []));
 
+  // Entrega 3 — Triagem auxiliar por IA (sempre exige validação humana e respeita conhecimento tradicional)
+  const iaBox = el('div', undefined, 'bio-ia-box');
+  const iaHead = el('div', undefined, 'bio-ia-head');
+  iaHead.append(
+    el('strong', '🤖 Identificação Auxiliar (IA · Validação Humana Obrigatória)'),
+    el('small', 'Analisa o bioma, foto anexada e pistas visuais para sugerir espécies candidatas — nunca salva sem sua confirmação.')
+  );
+  const iaRow = el('div', undefined, 'bio-ia-row');
+  const iaPistas = el('input', undefined, 'bio-ia-inp');
+  iaPistas.type = 'text'; iaPistas.maxLength = 160;
+  iaPistas.placeholder = 'Pistas opcionais: ex. "ave azul grande", "árvore com ouriço"…';
+  const iaBtn = el('button', '🤖 Sugerir espécie', 'bio-ia-btn');
+  iaBtn.type = 'button';
+  const iaOut = el('div', undefined, 'bio-ia-out');
+  const syncIaState = () => {
+    iaBtn.disabled = tradChk.checked;
+    if (tradChk.checked) {
+      iaOut.replaceChildren(el('p', '🛡️ IA bloqueada automaticamente: conhecimento tradicional protegido nunca sai do seu controle.', 'bio-ia-warn'));
+    } else if (iaOut.querySelector('.bio-ia-warn')) {
+      iaOut.replaceChildren();
+    }
+  };
+  tradChk.onchange = syncIaState;
+  iaBtn.onclick = async () => {
+    if (tradChk.checked) { syncIaState(); return; }
+    iaBtn.disabled = true;
+    iaOut.replaceChildren(el('p', 'Analisando bioma, foto e pistas visuais…', 'bio-nota'));
+    try {
+      const res = await postBiomas({
+        action: 'biomas_ia_sugerir',
+        reino: sReino.value,
+        bioma: sBioma.value,
+        pistas: [iaPistas.value.trim(), iNome.value.trim(), iHab.value.trim()].filter(Boolean).join(' '),
+        imagens: imagens.map(x => x.data),
+        conhecimentoTradicionalProtegido: tradChk.checked,
+        ...(picked ? { latitude: picked.lat, longitude: picked.lng } : {}),
+      });
+      iaOut.replaceChildren();
+      if (res.aviso) iaOut.append(el('p', '⚠️ ' + res.aviso, 'bio-nota'));
+      const list = res.sugestoes || [];
+      if (!list.length) {
+        iaOut.append(el('p', 'Nenhuma correspondência clara encontrada. Preencha manualmente os campos acima.', 'bio-empty'));
+      } else {
+        list.forEach(sg => {
+          const item = el('div', undefined, 'bio-ia-item');
+          const info = el('div', undefined, 'bio-ia-info');
+          info.append(
+            el('strong', `${sg.reino === 'fauna' ? '🐾' : '🌿'} ${sg.nomePopular} (${sg.confianca}%)`),
+            sg.nomeCientifico ? el('em', sg.nomeCientifico) : el('span', ''),
+            el('small', sg.justificativa || '')
+          );
+          const useB = el('button', 'Usar sugestão', 'bio-mini-btn');
+          useB.type = 'button';
+          useB.onclick = () => {
+            sReino.value = sg.reino;
+            iNome.value = sg.nomePopular;
+            if (sg.nomeCientifico) iCient.value = sg.nomeCientifico;
+            if (sg.bioma) sBioma.value = sg.bioma;
+            if (sg.conservacao) sCons.value = sg.conservacao;
+            if (sg.habitat && !iHab.value.trim()) iHab.value = sg.habitat;
+            iFonte.value = 'Triagem auxiliar IA · validado por revisão humana';
+            toast(`Sugestão "${sg.nomePopular}" preenchida — revise antes de enviar!`);
+          };
+          item.append(info, useB);
+          iaOut.append(item);
+        });
+      }
+    } catch (err) {
+      iaOut.replaceChildren(el('p', err.message, 'bio-ia-warn'));
+    } finally {
+      iaBtn.disabled = tradChk.checked;
+    }
+  };
+  iaRow.append(iaPistas, iaBtn);
+  iaBox.append(iaHead, iaRow, iaOut);
+
   const mapBox = el('div', undefined, 'gf-picker-stage gf-den-picker');
   const coordNote = el('small', 'Toque no mapa Planeta Brasil para marcar a região (espécies ameaçadas têm coordenada protegida automaticamente).', 'bio-nota');
   if (window.OpyGeoMap) {
@@ -590,7 +682,7 @@ function paintForm(host, d, terras, povos, organizacoes, toast, reload) {
     el('small', 'Salva a espécie no inventário do BIOMAS')
   );
 
-  form.append(g1, lHab, lFonte, tradLbl, mediaBox, mapBox, coordNote, sub);
+  form.append(g1, lHab, lFonte, tradLbl, mediaBox, iaBox, mapBox, coordNote, sub);
   form.onsubmit = async e => {
     e.preventDefault();
     if (bioVideo?.isUploading()) { toast('Aguarde o vídeo terminar de carregar e otimizar antes de enviar.', true); return; }
@@ -626,6 +718,72 @@ function paintForm(host, d, terras, povos, organizacoes, toast, reload) {
     }
   };
   host.append(form);
+}
+
+function paintCruzamentoFontes(host, d) {
+  const cruz = d.cruzamento || { resumo: {}, alertas: [] };
+  const res = cruz.resumo || {};
+
+  const sec1 = el('section', undefined, 'bio-cruz-sec');
+  sec1.append(
+    el('h4', '⚡ Cruzamento de Denúncias × Biodiversidade'),
+    el('p', 'Identifica automaticamente quais espécies catalogadas (especialmente ameaçadas, vulneráveis ou raras) estão na área de influência de denúncias ambientais do Guardião.', 'bio-nota')
+  );
+
+  const kpis = el('div', undefined, 'bio-cruz-kpis');
+  [
+    ['🚨', res.riscoAlto || 0, 'Alertas de Risco Alto'],
+    ['🧬', res.especiesEmRisco || 0, 'Espécies sensíveis em risco'],
+    ['📍', res.totalAlertas || 0, 'Denúncias cruzadas'],
+  ].forEach(([em, v, l]) => {
+    const k = el('div', undefined, 'bio-cruz-kpi');
+    k.append(el('span', em), el('strong', String(v)), el('small', l));
+    kpis.append(k);
+  });
+  sec1.append(kpis);
+
+  if (!(cruz.alertas || []).length) {
+    sec1.append(el('p', 'Nenhuma denúncia ativa cruzada neste filtro no momento.', 'bio-empty'));
+  } else {
+    const list = el('div', undefined, 'bio-cruz-list');
+    cruz.alertas.forEach(al => {
+      const card = el('article', undefined, `bio-cruz-card is-${al.risco}`);
+      const head = el('div', undefined, 'bio-cruz-head');
+      head.append(
+        el('strong', `${al.biomaEmoji} ${al.titulo}`),
+        el('span', al.riscoLabel, `bio-pill is-solid bio-risco-${al.risco}`)
+      );
+      card.append(head, el('small', `Bioma: ${al.biomaNome} · ${al.totalAfetadas} espécie(s) na área (${al.ameacadasAfetadas} sensível/ameaçada)`));
+      const ul = el('div', undefined, 'bio-cruz-sp');
+      (al.especies || []).forEach(sp => {
+        const chip = el('span', `${sp.reino === 'fauna' ? '🐾' : '🌿'} ${sp.nomePopular} · ${sp.conservacaoLabel} · ${sp.motivo}`, 'bio-cruz-chip' + (sp.sensivel ? ' is-sens' : ''));
+        ul.append(chip);
+      });
+      card.append(ul);
+      list.append(card);
+    });
+    sec1.append(list);
+  }
+
+  const sec2 = el('section', undefined, 'bio-fontes-sec');
+  sec2.append(
+    el('h4', '📚 Fontes Científicas e Oficiais Integradas'),
+    el('p', 'Bases públicas oficiais usadas como referência taxonômica, territorial e ambiental no módulo BIOMAS.', 'bio-nota')
+  );
+  const fGrid = el('div', undefined, 'bio-fontes-grid');
+  (d.fontesOficiais || []).forEach(f => {
+    const card = el('a', undefined, 'bio-fonte-card');
+    card.href = f.url; card.target = '_blank'; card.rel = 'noopener noreferrer';
+    card.append(
+      el('strong', `🔗 ${f.nome}`),
+      el('p', f.escopo),
+      el('small', f.licenca)
+    );
+    fGrid.append(card);
+  });
+  sec2.append(fGrid);
+
+  host.append(sec1, sec2);
 }
 
 window.OpyBiomas = { render };
