@@ -299,11 +299,29 @@ const server = http.createServer(async (req, res) => {
   if (/^\/[peuc]\/[^/]+\/?$/.test(pathname) || path === '/api/share-image' || path === '/api/event-share-image' || path === '/api/profile-share-image' || path === '/api/community-share-image' || path === '/api/share') return await shareHandler(req, res);
   // Sala de reunião para convidados externos (sem conta no Etnias): só libera com callId + inviteToken de chamada ativa.
   if (/^\/reuniao\/[^/]+\/?$/.test(pathname) || path === '/api/reuniao') return await guestCallHandler(req, res);
-  // Compatibilidade: se alguém sem login abrir um link antigo /chat/?gcall=<id>&invite=<token>, vai direto para /reuniao/ sem cair no login.
-  if (path === '/chat' && (req.method === 'GET' || req.method === 'HEAD') && url.searchParams.get('gcall') && url.searchParams.get('invite') && !sessionCookie(req)) {
-    const dest = `/reuniao/${encodeURIComponent(url.searchParams.get('gcall'))}?t=${encodeURIComponent(url.searchParams.get('invite'))}`;
-    res.writeHead(302, { Location: dest, 'Cache-Control': 'no-store' });
-    return res.end();
+  // Compatibilidade: se alguém sem sessão ativa válida (mesmo com cookie expirado!) abrir /chat/?gcall=...&invite=... ou /entrar/?next=/chat/?gcall=..., vai direto para /reuniao/.
+  if ((req.method === 'GET' || req.method === 'HEAD') && (path === '/chat' || path === '/entrar')) {
+    let gcallId = '', gcallInvite = '';
+    if (path === '/chat') {
+      gcallId = String(url.searchParams.get('gcall') || '').trim();
+      gcallInvite = String(url.searchParams.get('invite') || '').trim();
+    } else if (path === '/entrar' && url.searchParams.get('next')) {
+      try {
+        const nu = new URL(url.searchParams.get('next'), 'http://localhost');
+        gcallId = String(nu.searchParams.get('gcall') || '').trim();
+        gcallInvite = String(nu.searchParams.get('invite') || '').trim();
+      } catch {}
+    }
+    if (gcallId && gcallInvite) {
+      const tok = sessionCookie(req);
+      const sess = tok ? await verifySession(tok, process.env.OPY_SESSION_SECRET) : null;
+      const loggedIn = !!(sess && await sessionActive(sess));
+      if (!loggedIn) {
+        const dest = `/reuniao/${encodeURIComponent(gcallId)}?t=${encodeURIComponent(gcallInvite)}`;
+        res.writeHead(302, { Location: dest, 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+    }
   }
   const gate = await middleware(new Request(url, { headers: req.headers }));
   // Quem já está autenticado e acessa /entrar/ é redirecionado direto no servidor (evita GET /api/community 401 para visitantes).
