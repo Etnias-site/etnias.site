@@ -299,6 +299,12 @@ const server = http.createServer(async (req, res) => {
   if (/^\/[peuc]\/[^/]+\/?$/.test(pathname) || path === '/api/share-image' || path === '/api/event-share-image' || path === '/api/profile-share-image' || path === '/api/community-share-image' || path === '/api/share') return await shareHandler(req, res);
   // Sala de reunião para convidados externos (sem conta no Etnias): só libera com callId + inviteToken de chamada ativa.
   if (/^\/reuniao\/[^/]+\/?$/.test(pathname) || path === '/api/reuniao') return await guestCallHandler(req, res);
+  // Compatibilidade: se alguém sem login abrir um link antigo /chat/?gcall=<id>&invite=<token>, vai direto para /reuniao/ sem cair no login.
+  if (path === '/chat' && (req.method === 'GET' || req.method === 'HEAD') && url.searchParams.get('gcall') && url.searchParams.get('invite') && !sessionCookie(req)) {
+    const dest = `/reuniao/${encodeURIComponent(url.searchParams.get('gcall'))}?t=${encodeURIComponent(url.searchParams.get('invite'))}`;
+    res.writeHead(302, { Location: dest, 'Cache-Control': 'no-store' });
+    return res.end();
+  }
   const gate = await middleware(new Request(url, { headers: req.headers }));
   // Quem já está autenticado e acessa /entrar/ é redirecionado direto no servidor (evita GET /api/community 401 para visitantes).
   if (path === '/entrar' && (req.method === 'GET' || req.method === 'HEAD') && !url.searchParams.has('stay')) {
