@@ -1,4 +1,4 @@
-/* entrar-bundle: GERADO por scripts/gerar-entrar-bundle.mjs (UTAC 042.1); não editar à mão | preview/preview.js=885f12e7283a3989 preview/preview.css=2c06539bafb6170c public_html/assets/opy/opy.css=32ce3e8e73499a89 preview/i18n.js=3eefde77f42910b7 preview/theme.js=f2a86f17473d3d9b preview/page.php#entrar=4e92290379b3b327 scripts/gerar-entrar-bundle.mjs=bd6b802a55f81220 scripts/gerar-entrar-bundle/package-lock.json=b7890696aa7bd26d corpo=106f38a421e283c0 */
+/* entrar-bundle: GERADO por scripts/gerar-entrar-bundle.mjs (UTAC 042.1); não editar à mão | preview/preview.js=81c2a6550b20764e preview/preview.css=2c06539bafb6170c public_html/assets/opy/opy.css=32ce3e8e73499a89 preview/i18n.js=3eefde77f42910b7 preview/theme.js=f2a86f17473d3d9b preview/page.php#entrar=4e92290379b3b327 scripts/gerar-entrar-bundle.mjs=bd6b802a55f81220 scripts/gerar-entrar-bundle/package-lock.json=b7890696aa7bd26d corpo=73ba86c5b2852898 */
 (() => {
 'use strict';
 const $ = (s, root=document) => root.querySelector(s);
@@ -118,7 +118,7 @@ function bindWelcome(){
  const presetUser=qs.get('user');if(presetUser&&$('#login-username')){$('#login-username').value=presetUser.slice(0,80);show('login');setTimeout(()=>$('#login-password')?.focus(),50);}
  const authErr=qs.get('auth_error');
  if(authErr){
-  const msgs={google_indisponivel:'O login com Google ainda não está habilitado neste servidor.',google_cancelado:'Login com Google cancelado.',google_estado_invalido:'Sessão do Google expirada. Tente novamente.',google_token_falhou:'Não foi possível validar o acesso com o Google.',google_token_invalido:'Token do Google inválido.',google_email_nao_verificado:'Sua conta Google precisa ter um e-mail verificado.',google_conexao:'Falha de conexão com o Google. Tente novamente.',conta_suspensa:'Esta conta está suspensa.',limite_contas:'Limite de contas atingido neste servidor.'};
+  const msgs={google_indisponivel:'O login com Google ainda não está habilitado neste servidor.',google_cancelado:'Login com Google cancelado.',google_estado_invalido:'Sessão do Google expirada. Tente novamente.',google_token_falhou:'Não foi possível validar o acesso com o Google.',google_token_invalido:'Token do Google inválido.',google_email_nao_verificado:'Sua conta Google precisa ter um e-mail verificado.',google_confirme_email:'Já existe uma conta com este e-mail, ainda não confirmado. Toque em «Recuperar senha», use o código enviado por e-mail e depois entre com o Google.',google_conexao:'Falha de conexão com o Google. Tente novamente.',conta_suspensa:'Esta conta está suspensa.',limite_contas:'Limite de contas atingido neste servidor.'};
   showWelcomeError(msgs[authErr]||'Não foi possível concluir a autenticação.');
  }
  if(qs.get('twofa')&&twofa){twofaChallenge=qs.get('twofa');show('2fa');setTimeout(()=>$('#login-2fa-code')?.focus(),50);}

@@ -448,6 +448,7 @@ export function accountAction(state, account, body, currentSessionId, now = Date
       const outcome = checkCode(account, 'verify', body.code, process.env.OPY_SESSION_SECRET, now);
       if (outcome !== 'ok') return { refused: 'Código inválido ou vencido. Peça um código novo.' };
       account.contactVerified = true;
+      if (contactOf(account)?.channel === 'email') account.emailVerifiedAt = now;
       return {};
     }
     // Consentimentos revogáveis a qualquer momento: dados sensíveis (povo e pertencimento) e cidade no perfil.
