@@ -1,3 +1,5 @@
+# TEMPORÁRIO (UTAC 063): enquanto o passo «Gravação UTAC 063» estiver aqui, este workflow NÃO é só de leitura. Esse passo para o
+# site durante alguns segundos, ajusta dados uma única vez e volta a ligá-lo. Sai no PR seguinte. O resto do arquivo só lê:
 # Medição SÓ DE LEITURA da VPS de produção (UTAC 041.1; estendida no UTAC 042.5).
 # - Só dispara à mão (workflow_dispatch). Não há gatilho de push nem de pull_request,
 #   por isso código vindo de um fork nunca chega aos secrets.
@@ -17,13 +19,15 @@ on:
 
 permissions: {}
 
+# UTAC 063, TEMPORÁRIO: o mesmo grupo do deploy.yml. Um deploy e a gravação nunca correm ao mesmo tempo: o segundo
+# espera. Um deploy à espera de aprovação também segura a fila.
 concurrency:
-  group: medir-vps
+  group: production-deploy
   cancel-in-progress: false
 
 jobs:
   measure:
-    name: medir-vps (só leitura)
+    name: medir-vps (UTAC 063, GRAVA dados)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Os secrets SSH/Tailscale são secrets do ambiente production (revisor obrigatório, só o branch main).
@@ -66,11 +70,13 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/medir_known_hosts"
           chmod 600 "$RUNNER_TEMP/medir_key" "$RUNNER_TEMP/medir_known_hosts"
 
-      # UTAC 063, TEMPORÁRIO: sai no fecho. MODO=simular está fixo aqui: só lê (banco em readOnly + query_only, e não o abre sem
-      # -wal/-shm), nada é gravado na VPS. O script vem do checkout e só corre se for, byte a byte, o que este arquivo assinado fixa.
+      # UTAC 063, TEMPORÁRIO: sai no PR seguinte. É o único passo que grava: uma vez, com o site parado e até aos limites fixos aqui.
+      # O script vem do checkout e só corre se for, byte a byte, o que este arquivo assinado fixa; ele guarda e confere uma cópia do banco
+      # antes de gravar. Na VPS tudo corre solto da ligação (setsid): se o SSH cair, acaba na mesma. Toda a saída, boa ou má, passa
+      # pelo fim(), que religa o site e espera que ele volte a ler o banco. A cópia fica cifrada, na pasta que o backup diário limpa aos 7 dias.
       # Escreve no LOG, que é público: passam só as linhas «código: número»; de um erro sai só a frase da lista, nunca a linha inteira.
-      - name: Simulação UTAC 063 (SSH, só leitura)
-        timeout-minutes: 3
+      - name: Gravação UTAC 063 (SSH, GRAVA)
+        timeout-minutes: 6
         env:
           DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
@@ -78,23 +84,77 @@ jobs:
         run: |
           set +e -uo pipefail
           echo "$SCRIPT_SHA256  scripts/reparo-d72.js" | sha256sum -c --status || { echo "::error::o script não é o que foi assinado"; exit 1; }
+          cat > "$RUNNER_TEMP/gravacao.sh" <<'REMOTO'
+          umask 077
+          P="$(mktemp -d /var/backups/casa-opy-reparo.XXXXXX)" && install -d -m 700 -o 1000 -g 1000 "$P/copia" || { echo 'PARADO: 14'; exit 1; }
+          cat > "$P/passo.sh" <<'FIM_DO_PASSO'
+          set -uo pipefail
+          P="$1"; C=casa-opy-opy-1; DB=community-antes-do-reparo.sqlite; CHAVE=/root/.casa-opy/backup.key; T0=$SECONDS
+          # O /api/health responde sem abrir o banco. Esta vista pública obriga o site a lê-lo e dá 503 enquanto ele não conseguir.
+          religar() {
+            for i in $(seq 90); do
+              timeout -k 5 20 docker rm -f reparo-063 >/dev/null 2>&1
+              timeout -k 5 30 docker start "$C" >/dev/null
+              if timeout -k 5 10 docker exec "$C" wget -q -T 8 -O /dev/null 'http://127.0.0.1:8101/api/community?view=auth_branding' 2>/dev/null; then
+                echo '== NOAR'; echo "t1: $((SECONDS - T0))"; return 0
+              fi
+              # De dez em dez voltas, um arranque novo: o start não faz nada a um container que já está de pé.
+              [ $((i % 10)) != 0 ] || timeout -k 5 45 docker restart -t 10 "$C" >/dev/null
+              sleep 1
+            done
+            return 1
+          }
+          cifrar() {
+            F="/var/backups/casa-opy/opy-$(date -u +%Y-%m-%d)-reparo-$(date -u +%H%M%S).tgz.enc"
+            tar czf - -C "$P" copia | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -out "$F" -pass "file:$CHAVE" &&
+              openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$F" -pass "file:$CHAVE" | tar tzf - | grep -x "copia/$DB" >/dev/null
+          }
+          fim() {
+            rc=$(($? != 0)); trap '' HUP INT TERM # sai só com 0 ou 1: no runner, 124 e 255 querem dizer que foi a ligação
+            religar || rc=1
+            # Se não der para cifrar, a cópia fica na pasta de origem, que só o root abre.
+            if [ -f "$P/copia/$DB" ]; then if cifrar; then echo 'c1: 1'; else echo 'c1: 0'; exit 1; fi; fi
+            rm -rf -- "${P:?}"
+            exit "$rc"
+          }
+          # Antes de parar o site: a mesma trava do gate-deploy-main.sh (nenhuma publicação feita na própria VPS ao mesmo tempo) e a chave da cópia.
+          exec 9> /run/gate-deploy.lock
+          flock -n 9 && [ -s "$CHAVE" ] || { echo 'PARADO: 13'; sleep 2; rm -rf -- "${P:?}"; exit 1; }
+          trap fim EXIT
+          timeout 60 docker stop -t 30 "$C" >/dev/null || exit 1
+          timeout -k 5 120 docker run --rm -i --name reparo-063 --user node --network none -e MODO=gravar -e MAX_CONTAS=28 -e MAX_COPIAS=7 \
+            -v casa-opy_opy-data:/data -v "$P/copia:/copia" casa-opy:local node --max-old-space-size=512 --no-warnings - < "$P/reparo.js"
+          FIM_DO_PASSO
+          REMOTO
           {
-            echo "docker exec -i -e MODO=simular casa-opy-opy-1 timeout 90 node --max-old-space-size=512 --no-warnings - <<'FIM_DO_SCRIPT'"
+            echo "cat > \"\$P/reparo.js\" <<'FIM_DO_SCRIPT'"
             cat scripts/reparo-d72.js
             echo FIM_DO_SCRIPT
-          } > "$RUNNER_TEMP/simulacao.sh"
+            # Última linha: se a ligação cair a meio do envio, nada chegou a arrancar.
+            echo ': > "$P/saida.txt"; setsid bash "$P/passo.sh" "$P" > "$P/saida.txt" 2>&1 < /dev/null & tail --pid=$! -n +1 -f "$P/saida.txt"; wait $!'
+          } >> "$RUNNER_TEMP/gravacao.sh"
           filtro() {
             perl -ne '
+              BEGIN { $| = 1 }
               if (/^(== [A-Z]+|[a-z]\d: \d+|PARADO: \d+)$/) { print; next }
               if (/(Permission denied|timed out|Connection refused|Host key verification failed|No such container|is not running|SyntaxError|ERR_SQLITE_ERROR)/) { print "[aviso: $1]\n"; next }
               $n++ if /\S/;
               END { print "[$n linha(s) omitida(s)]\n" if $n }'
           }
-          timeout 120 ssh -i "$RUNNER_TEMP/medir_key" -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$RUNNER_TEMP/medir_known_hosts" -o GlobalKnownHostsFile=/dev/null \
-            -o ConnectTimeout=20 "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}" 'bash -s' < "$RUNNER_TEMP/simulacao.sh" 2>&1 | filtro | tee "$RUNNER_TEMP/simulacao.txt"
+          S=(ssh -i "$RUNNER_TEMP/medir_key" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+             -o UserKnownHostsFile="$RUNNER_TEMP/medir_known_hosts" -o GlobalKnownHostsFile=/dev/null \
+             -o ConnectTimeout=20 -o ServerAliveInterval=15 "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}")
+          # Uma primeira ligação que não leva nada: se falhar, é certo que nada mudou.
+          timeout 40 "${S[@]}" true < /dev/null 2>&1 | filtro
           rc=${PIPESTATUS[0]}
-          if [ "$rc" != 0 ] || ! grep -qx '== FIM' "$RUNNER_TEMP/simulacao.txt"; then echo "::error::a simulação não chegou ao fim (rc=$rc)"; exit 1; fi
+          if [ "$rc" != 0 ]; then echo "::error::o SSH não ligou (rc=$rc): nada foi enviado à VPS, o site não parou e nada foi gravado. Pode repetir-se"; exit 1; fi
+          timeout 300 "${S[@]}" 'bash -s' < "$RUNNER_TEMP/gravacao.sh" 2>&1 | filtro | tee "$RUNNER_TEMP/gravacao.txt"
+          rc=${PIPESTATUS[0]}; viu() { grep -qx "$1" "$RUNNER_TEMP/gravacao.txt"; }
+          if [ "$rc" = 0 ] && viu '== FIM' && viu '== NOAR'; then exit 0; fi
+          case "$rc" in 124|255) echo "::error::a ligação caiu a meio: na VPS o passo segue sozinho e religa o site. Não repetir sem ver primeiro se ele responde";; esac
+          viu '== NOAR' || viu 'PARADO: 13' || viu 'PARADO: 14' || echo "::error::não vi o site voltar a ler o banco"
+          if viu '== FIM'; then echo "::error::os dados ficaram gravados, mas o fecho não correu bem (rc=$rc)"; else echo "::error::a gravação não chegou ao fim (rc=$rc)"; fi
+          exit 1
 
       - name: Escrever scripts remotos (fixos, só leitura)
         id: scripts
