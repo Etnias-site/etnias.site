@@ -69,7 +69,7 @@ const fullDate=value=>new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium',timeSt
 const date=value=>{const d=(Date.now()-new Date(value).getTime())/1000;if(d<45)return 'agora';if(d<3600)return `há ${Math.max(1,Math.round(d/60))} min`;if(d<86400)return `há ${Math.round(d/3600)} h`;if(d<172800)return 'ontem';if(d<604800)return `há ${Math.round(d/86400)} dias`;return fullDate(value);};
 function showError(message){let el=$('#community-error');if(!el){el=make('p',undefined,'preview-feedback');el.id='community-error';el.setAttribute('role','alert');$('.middlecol').prepend(el);}el.textContent=message;}
 // Sem internet o navegador diz "Failed to fetch" (em inglês): troca por uma mensagem clara e humana.
-async function api(body,query='',opts){try{return await apiRaw(body,query,opts);}catch(e){if(e instanceof TypeError||/failed to fetch|networkerror|load failed/i.test(e&&e.message||'')){const err=Error(navigator.onLine===false?'Você está sem internet. Confira a conexão e tente de novo. O que você escreveu continua aqui.':'Não foi possível falar com o servidor agora. Tente de novo em instantes.');err.offline=true;throw err;}throw e;}}
+async function api(body,query='',opts){try{const r=await apiRaw(body,query,opts);if(body?.action==='logout'||r?.signedOut)try{for(const k of Object.keys(localStorage))if(k.startsWith('opy_chat_outbox:'))localStorage.removeItem(k);}catch{}return r;}catch(e){if(e instanceof TypeError||/failed to fetch|networkerror|load failed/i.test(e&&e.message||'')){const err=Error(navigator.onLine===false?'Você está sem internet. Confira a conexão e tente de novo. O que você escreveu continua aqui.':'Não foi possível falar com o servidor agora. Tente de novo em instantes.');err.offline=true;throw err;}throw e;}}
 // Envio com progresso real (fetch não informa o upload): usado ao publicar foto, vídeo ou arquivo.
 function postWithProgress(body,onProgress){return new Promise((resolve,reject)=>{const x=new XMLHttpRequest();x.open('POST','/api/community');x.withCredentials=true;x.setRequestHeader('Content-Type','application/json');
  x.upload.onprogress=e=>{if(e.lengthComputable)onProgress(e.loaded/e.total);};x.upload.onload=()=>onProgress(1);
@@ -696,7 +696,7 @@ const plural=(n,one,many)=>`${n} ${n===1?one:many}`;
 // O menu vem do legado ("Grupos"); na prévia o nome é Comunidades, como no resto da tela.
 document.querySelectorAll('[data-opy-destination="grupos"] span:not(.opy-pending)').forEach(el=>{el.textContent='Comunidades';});
 function postAction(name, label, fn, isCount=false){const b=document.createElement('button');b.type='button';b.className='post-action';b.innerHTML=svg(name);if(label){const span=document.createElement('span');span.className=isCount?'post-act-num':'post-act-lbl';span.textContent=label;b.append(span);}b.addEventListener('click',async event=>{b.disabled=true;try{await fn(event);}catch(e){showError(e.message);}finally{b.disabled=false;}});return b;}
-// Atalho do chat no cabeçalho (telas largas): painel com as conversas recentes, como o Messenger no Facebook. No celular o ícone abre /chat/.
+// Atalho do chat no cabeçalho (telas largas): painel com as conversas recentes. No celular abre /chat/.
 async function openInboxPopover(event){
  if(window.innerWidth<1024||rota==='messages')return;
  event.preventDefault();
@@ -786,7 +786,7 @@ function autoplayWhenVisible(video){
  if(!('IntersectionObserver' in window)||matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.dataset.saver==='on')return;
  videoObserver||=new IntersectionObserver(entries=>{for(const e of entries){const v=e.target;if(e.intersectionRatio>=0.6){if(v.paused&&!v.dataset.userPaused)v.play().catch(()=>{});}else if(!v.paused){v.dataset.autoPaused='1';v.pause();}}},{threshold:[0,0.6]});
  videoObserver.observe(video);
- // Perto da tela, carrega só os metadados (tamanho e duração): o quadro ganha a altura certa antes de aparecer, sem baixar o vídeo inteiro.
+ // Perto da tela, carrega só os metadados: o quadro ganha a altura certa sem baixar o vídeo inteiro.
  nearObserver||=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){e.target.preload='metadata';nearObserver.unobserve(e.target);}},{rootMargin:'900px'});
  nearObserver.observe(video);
  video.addEventListener('pause',()=>{if(video.dataset.autoPaused)delete video.dataset.autoPaused;else video.dataset.userPaused='1';});
@@ -1279,7 +1279,7 @@ function suggestionsRow(){
  }
  sec.append(head,row);return sec;
 }
-// Publicação ou Momento aberto por link (/#post-<id>?comment=<cid> ou /#story-<id>): busca se necessário, rola até o item e abre os comentários quando aplicável.
+// Aberto por link (/#post-<id>?comment=<cid> ou /#story-<id>): busca, rola até o item e abre os comentários.
 async function openHashPost(){
  const h=location.hash||'';
  if(h.startsWith('#story-')){
@@ -2014,7 +2014,7 @@ function renderCommunities(){
     const cSubmit=make('button','Publicar na comunidade','opy-primary');cSubmit.type='submit';
     cRow.append(cSubmit);
     const cStatus=make('p',undefined,'preview-feedback');cStatus.setAttribute('role','status');
-    // Anexos da publicação na comunidade: uma foto ou um vídeo (o último escolhido vale) e um arquivo, com os mesmos limites do compositor geral.
+    // Publicação na comunidade: uma foto ou um vídeo (vale o último) e um arquivo, com os limites do compositor geral.
     if(communityAttach.communityId!==current.id)Object.assign(communityAttach,{communityId:current.id,photo:null,video:null,file:null});
     const cTools=make('div',undefined,'community-attach');cTools.setAttribute('role','group');cTools.setAttribute('aria-label','Anexar à publicação');
     const cChips=make('ul',undefined,'community-attach-chips');
@@ -2633,7 +2633,7 @@ function render(){if(!state)return;syncOpeningVariant(state.me?.pronouns);syncRe
    if(!key){fs.posts=state.posts;fs.hasMore=!!state.postsHasMore;fs.loading=false;}
    else{fs.posts=[];fs.loading=true;feedEl.setAttribute('aria-busy','true');apiGet({view:'posts',...params}).then(d=>{if(fs.key!==key)return;fs.posts=d.posts;fs.hasMore=d.hasMore;fs.loading=false;render();}).catch(e=>{fs.loading=false;feedEl.removeAttribute('aria-busy');showError(e.message);});}
   }else if(!key){
-   // Publicações novas que chegam pela atualização periódica não empurram o que a pessoa está lendo: viram a pílula "novas publicações".
+   // Publicações novas não empurram o que a pessoa está lendo: viram a pílula "novas publicações".
    const newest=fs.posts[0]?.createdAt||0;const fresh=state.posts.filter(p=>p.createdAt>newest&&!fs.posts.some(q=>q.id===p.id));
    if(fresh.length&&window.scrollY>400&&!fresh.some(p=>p.own)){fs.pending=fresh;}
    else{fs.pending=[];fs.posts=mergePage(fs.posts,state.posts);if(state.postsHasMore&&fs.posts.length<=state.posts.length)fs.hasMore=true;}
@@ -2697,13 +2697,13 @@ function render(){if(!state)return;syncOpeningVariant(state.me?.pronouns);syncRe
 }
   const welcome=!key&&!saved?welcomeCard():null;
   const postSig=p=>JSON.stringify([state.presence?.[p.authorKey]||'',(p.comments||[]).map(c=>state.presence?.[c.authorKey]||'').join(),p.media?.kind==='video'||p.repostOf?.media?.kind==='video'?state.me?.videoAutoplay:'',p.sponsored?.boostId,p.boosted?.boostId,p.reaction,p.comments?.length,p.comments?.map(c=>[c.id,c.likes,c.liked,c.text]),p.saved,p.editedAt,p.live?.active,p.live?.recording,p.following,p.shares,p.reactions,p.media?.url,p.media?.processing,p.text,p.poll?.counts,p.repostOf?.id,expandedComments.has(p.id),replyTargets.has(p.id)]);
-  // O patrocinado fica o mesmo enquanto a pessoa lê: o rodízio do servidor só vale na próxima abertura do feed (sem redesenhar a lista).
+  // O patrocinado fica o mesmo enquanto a pessoa lê: o rodízio só vale na próxima abertura do feed.
   if(!key&&!saved&&fs.sponsored===undefined&&state.sponsored!==undefined)fs.sponsored=state.sponsored||null;
   const sponsoredPost=!key&&!saved?(fs.sponsored||null):null;
   const frameSig=JSON.stringify([key,saved,suggestionsClosed,fs.loading,fs.hasMore,view,fs.pinned?.id,welcome?.dataset.sig||'',posts.map(p=>p.id),sponsoredPost?.id||'',state.feedCampaigns||null]);
   const sugSig=JSON.stringify((state.directory||[]).map(p=>p.key+p.following));
   const feedSig=frameSig+sugSig+posts.map(postSig).join('');
-  // Só a publicação que mudou (curtida, comentário, edição) é trocada no lugar: o resto do feed e a posição de leitura ficam como estão.
+  // Só a publicação que mudou é trocada: o resto do feed e a posição de leitura ficam.
   if(feedEl.dataset.sig!==feedSig&&feedEl.dataset.frame===frameSig&&feedEl._sigs){
    for(const p of posts){const sig=postSig(p);if(feedEl._sigs.get(p.id)!==sig){const card=document.getElementById('post-'+p.id);if(card){const draft=$('.preview-comment-form input',card)?.value||'';const fresh=renderPost(p);const input=$('.preview-comment-form input',fresh);if(input&&draft&&!input.value)input.value=draft;const playing=captureMedia(card);card.replaceWith(fresh);resumeMedia(fresh,playing);}feedEl._sigs.set(p.id,sig);}}
    if(feedEl.dataset.sug!==sugSig){feedEl.dataset.sug=sugSig;const old=$('.opy-suggest',feedEl);const sug=!key&&!saved&&!suggestionsClosed?suggestionsRow():null;if(old&&sug)old.replaceWith(sug);else if(old)old.remove();}
@@ -3972,7 +3972,7 @@ if(window.OpyRealtime&&rota!=='entrar'){
  window.OpyRealtime.on('ai.response.failed',env=>{const status=$('#etnia-status');if(status)status.textContent=env?.payload?.error||'Não foi possível concluir a resposta.';scheduleRtRefresh();});
  window.addEventListener('opy:rt-resync',()=>{notifData.loaded=false;scheduleRtRefresh();});
 }
-// Com o visualizador de stories ou a live abertos, a atualização periódica espera: redesenhar a página atrás deles só trava a animação.
+// Com um story ou a live abertos, a atualização periódica espera: redesenhar atrás deles trava a animação.
 if(!['entrar','messages','admin'].includes(rota))setInterval(()=>{if(window.OpyRealtime?.isConnected())return;if(!document.hidden&&!busy&&!$('#story-viewer')?.open&&!$('#live-viewer')?.open)refresh();},document.body.dataset.previewRoute==='messages'?4000:30000);
 function offerInstall(){
   const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
