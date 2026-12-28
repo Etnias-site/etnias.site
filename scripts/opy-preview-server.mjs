@@ -16,6 +16,7 @@ import { handlePaymentsInternalHttp } from '../preview/server/payments.mjs';
 import { handleShippingHttp, syncShipmentTracking } from '../preview/server/shipping.mjs';
 import { sendFile } from '../preview/server/files.mjs';
 import shareHandler from '../preview/server/share.mjs';
+import guestCallHandler from '../preview/server/groupcalls-guest.mjs';
 import { handleRum, purgeRum } from '../preview/server/rum.mjs';
 const root = resolve('preview/dist/public');
 const docsRealtimeRoot = resolve('docs/realtime');
@@ -296,6 +297,8 @@ const server = http.createServer(async (req, res) => {
   }
   // Link de compartilhamento: público de propósito (WhatsApp precisa ler as tags sem entrar). O servidor só expõe publicações, eventos, perfis e comunidades públicas.
   if (/^\/[peuc]\/[^/]+\/?$/.test(pathname) || path === '/api/share-image' || path === '/api/event-share-image' || path === '/api/profile-share-image' || path === '/api/community-share-image' || path === '/api/share') return await shareHandler(req, res);
+  // Sala de reunião para convidados externos (sem conta no Etnias): só libera com callId + inviteToken de chamada ativa.
+  if (/^\/reuniao\/[^/]+\/?$/.test(pathname) || path === '/api/reuniao') return await guestCallHandler(req, res);
   const gate = await middleware(new Request(url, { headers: req.headers }));
   // Quem já está autenticado e acessa /entrar/ é redirecionado direto no servidor (evita GET /api/community 401 para visitantes).
   if (path === '/entrar' && (req.method === 'GET' || req.method === 'HEAD') && !url.searchParams.has('stay')) {
