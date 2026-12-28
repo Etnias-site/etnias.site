@@ -12,7 +12,8 @@ export const ORG_ACCESS_LEVELS = [
   { id: 'org_admin', label: 'Administrador organizacional', description: 'Gerencia integrantes, departamentos e cargos.' },
   { id: 'dept_manager', label: 'Gestor de departamento', description: 'Administra seu departamento e sua equipe.' },
   { id: 'team_lead', label: 'Responsável de equipe', description: 'Acompanha integrantes e atividades autorizadas.' },
-  { id: 'member', label: 'Integrante', description: 'Acessa os recursos institucionais liberados para sua função.' }
+  { id: 'member', label: 'Integrante', description: 'Acessa os recursos institucionais liberados para sua função.' },
+  { id: 'parceiro_fotografos', label: 'Parceiro (Fotógrafos Indígenas)', description: 'Acesso restrito exclusivamente ao painel de Fotógrafos Indígenas (aprovar fotógrafos, fotografias e organizar a galeria), sem acesso ao Chat dos Administradores nem às demais áreas.' }
 ];
 
 const DEFAULT_CATEGORIES = [
@@ -206,6 +207,10 @@ export function orgAdminView(state, viewer, env = process.env) {
     invites: org.invites,
     auditLog: perms.org_audit_view || perms.audit_view ? org.auditLog.slice(0, 150) : [],
     settings: org.settings,
+    candidateAccounts: (state.accounts || [])
+      .filter(a => !a.deactivatedAt)
+      .map(a => ({ id: a.id, name: a.name || '', username: a.username || '' }))
+      .sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username, 'pt-BR')),
     updatedAt: org.updatedAt || Date.now()
   };
 }
@@ -282,8 +287,19 @@ export function orgAction(state, actor, body, env = process.env) {
       if (bondTypeId && !org.bondTypes.some(b => b.id === bondTypeId)) fail(400, 'Tipo de vínculo inválido.');
       const roleIds = Array.isArray(body.roleIds) ? [...new Set(body.roleIds.map(x => plain(x, 80)).filter(id => org.roles.some(r => r.id === id)))] : [];
       const primaryRoleId = roleIds.includes(plain(body.primaryRoleId, 80)) ? plain(body.primaryRoleId, 80) : (roleIds[0] || '');
-      const accountId = plain(body.accountId, 80);
-      if (accountId && !(state.accounts || []).some(a => a.id === accountId)) fail(400, 'Conta vinculada não encontrada.');
+      const rawAccRef = plain(body.accountId || body.accountQuery || '', 120);
+      let accountId = '';
+      if (rawAccRef) {
+        const cleanId = rawAccRef.replace(/^id:/i, '');
+        const normQ = rawAccRef.replace(/^@/, '').toLowerCase();
+        const foundAcc = (state.accounts || []).find(a =>
+          a.id === cleanId ||
+          (a.username || '').toLowerCase() === normQ ||
+          (a.email || '').toLowerCase() === normQ
+        );
+        if (!foundAcc) fail(400, 'Conta vinculada não encontrada. Verifique o nome, @usuário ou e-mail.');
+        accountId = foundAcc.id;
+      }
       const status = ORG_STATUSES.includes(body.status) ? body.status : 'active';
       const orgAccessLevel = ORG_ACCESS_LEVELS.some(l => l.id === body.orgAccessLevel) ? body.orgAccessLevel : 'member';
       const pp = body.publicProfile && typeof body.publicProfile === 'object' ? body.publicProfile : {};
@@ -560,7 +576,7 @@ export function orgAction(state, actor, body, env = process.env) {
         if (a.role === 'admin' && !a.deactivatedAt) adminKeys.add(`id:${a.id}`);
       }
       for (const t of adminTeamEntries(state)) {
-        if (t.accountId && isTeamEntryActive(t) && t.status !== 'convite') adminKeys.add(`id:${t.accountId}`);
+        if (t.accountId && isTeamEntryActive(t) && t.status !== 'convite' && t.level !== 'parceiro') adminKeys.add(`id:${t.accountId}`);
       }
       for (const m of org.members) {
         if (m.status === 'active' && m.accountId && ['general_admin', 'org_admin'].includes(m.orgAccessLevel)) {
