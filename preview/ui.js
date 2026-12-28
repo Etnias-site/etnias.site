@@ -458,16 +458,26 @@
   };
 
   // ---------- Garante atualização da logo do Guardião no botão Recursos em todas as páginas ----------
-  const NEW_RECURSOS_SRC = '/assets/opy/icons/nav-recursos.png?v=20261228b';
+  const NEW_RECURSOS_SRC = '/assets/opy/icons/nav-recursos-guardiao.png';
   const swapRecursosIcon = () => {
-    document.querySelectorAll('img[src*="/assets/opy/icons/nav-recursos.png"]').forEach(im => {
-      if (!String(im.getAttribute('src') || '').includes('v=20261228b')) im.src = NEW_RECURSOS_SRC;
+    document.querySelectorAll('summary.opy-tools-toggle').forEach(sum => {
+      let im = sum.querySelector('img.opy-tools-icon');
+      if (!im) {
+        im = document.createElement('img');
+        im.className = 'opy-tools-icon';
+        im.alt = '';
+        im.width = 32;
+        im.height = 32;
+        im.decoding = 'async';
+        sum.replaceChildren(im);
+      }
+      if (im.getAttribute('src') !== NEW_RECURSOS_SRC) im.src = NEW_RECURSOS_SRC;
     });
   };
   swapRecursosIcon();
   if (typeof MutationObserver === 'function' && document.documentElement) {
     const mo = new MutationObserver(() => swapRecursosIcon());
     mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
-    setTimeout(() => mo.disconnect(), 12000);
+    setTimeout(() => mo.disconnect(), 15000);
   }
 })();

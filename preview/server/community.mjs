@@ -123,6 +123,7 @@ import {
   guardiaoPostLiberado,
   guardiaoMapTile
 } from './guardiao.mjs';
+import { dispatchGuardiaoDenunciaAlerts } from './guardiao-alerts.mjs';
 import { biomasActions, biomasAction, biomasView } from './biomas.mjs';
 import {
   fotogravosActions,
@@ -2677,7 +2678,8 @@ export default async function handler(req, res) {
     if (coletaResult && coletaActions.includes(body.action)) return res.end(JSON.stringify({ ...snapshot(data, activeMe), ok: true, ...coletaResult }));
     if (biomasResult && biomasActions.includes(body.action)) return res.end(JSON.stringify(biomasResult));
     if (guardiaoResult && guardiaoActions.includes(body.action)) {
-      const { removedIds: _guardiaoRemoved, ...guardiaoPublic } = guardiaoResult;
+      const { removedIds: _guardiaoRemoved, alertDispatch, ...guardiaoPublic } = guardiaoResult;
+      if (alertDispatch) dispatchGuardiaoDenunciaAlerts({ state: data, ...alertDispatch }).catch(() => {});
       applyCofrePagina(guardiaoPublic.guardiao, session, data.accounts.find(a => a.id === activeMe.id));
       return res.end(JSON.stringify({ ok: true, ...guardiaoPublic }));
     }

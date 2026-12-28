@@ -2,6 +2,7 @@
 // 100% soberano no Etnias.site (armazenamento local + mídia autenticada + curadoria integrada à Maloca dos Caciques).
 import { randomUUID } from 'node:crypto';
 import { capAdminLog } from './caps.mjs';
+import { normalizeAlertEmail, normalizeAlertWhatsapp } from './guardiao-alerts.mjs';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { activeTeamEntry, isEnvAdmin, registrosParaLeitor } from './rbac.mjs';
@@ -1651,7 +1652,13 @@ export function guardiaoAction(state, account, body, upload = null, env = proces
         publishGuardiaoDenunciaToFeed(state, item, now);
         broadcastPush = avisarOcorrencia(state, item, account.id, env, now);
       }
-      return { denuncia: projectDenuncia(item, true), ...(teto.removed ? { removedIds: teto.imageIds } : {}), ...(broadcastPush ? { broadcastPush } : {}), guardiao: guardiaoView(state, account, env) };
+      return {
+        denuncia: projectDenuncia(item, true),
+        alertDispatch: { denuncia: { ...item, tipoLabel: DENUNCIA_TIPOS[tipo].label }, routing },
+        ...(teto.removed ? { removedIds: teto.imageIds } : {}),
+        ...(broadcastPush ? { broadcastPush } : {}),
+        guardiao: guardiaoView(state, account, env)
+      };
     }
 
     case 'guardiao_ponto_create': {
@@ -2518,6 +2525,10 @@ export function guardiaoAdminAction(state, actor, body, env = process.env, now =
       const status = ['ativo', 'suspenso', 'revogado'].includes(body.status) ? body.status : 'ativo';
       const tipoVinculo = clean(body.tipoVinculo || '', 60) || (orgObj ? orgObj.categoria : 'povo_indigena');
       const areaResponsabilidade = clean(body.areaResponsabilidade || '', 160);
+      const alertEmail = normalizeAlertEmail(body.alertEmail || '');
+      const alertWhatsapp = normalizeAlertWhatsapp(body.alertWhatsapp || '');
+      const notificarEmail = body.notificarEmail !== undefined ? !!body.notificarEmail : Boolean(alertEmail || targetAccount.googleKey);
+      const notificarWhatsapp = body.notificarWhatsapp !== undefined ? !!body.notificarWhatsapp : Boolean(alertWhatsapp || targetAccount.phone);
       const rawPerms = body.permissoes && typeof body.permissoes === 'object' ? body.permissoes : {};
       const permissoes = {
         aceitarDenuncia: !isReadOnlyFuncoes(funcoes),
@@ -2542,6 +2553,10 @@ export function guardiaoAdminAction(state, actor, body, env = process.env, now =
         existing.organizacaoNome = orgObj?.nome || '';
         existing.tipoVinculo = tipoVinculo;
         existing.areaResponsabilidade = areaResponsabilidade;
+        existing.alertEmail = alertEmail;
+        existing.alertWhatsapp = alertWhatsapp;
+        existing.notificarEmail = notificarEmail;
+        existing.notificarWhatsapp = notificarWhatsapp;
         existing.territoriosIds = territoriosIds;
         existing.funcao = funcao;
         existing.funcoes = funcoes;
@@ -2571,6 +2586,10 @@ export function guardiaoAdminAction(state, actor, body, env = process.env, now =
           organizacaoNome: orgObj?.nome || '',
           tipoVinculo,
           areaResponsabilidade,
+          alertEmail,
+          alertWhatsapp,
+          notificarEmail,
+          notificarWhatsapp,
           territoriosIds,
           funcao,
           funcoes,
