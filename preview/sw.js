@@ -1,6 +1,6 @@
 // Etnias — service worker: esqueleto do app guardado para abrir sem internet (e mais rápido em rede lenta), página offline e leitura do que já foi
 // visto. Dados privados (API e imagens da rede) ficam só neste aparelho, expiram em 7 dias e são apagados ao sair da conta.
-const VERSION = 'v126';
+const VERSION = 'v127';
 const SHELL = `opy-shell-${VERSION}`, API = `opy-api-${VERSION}`, MEDIA = `opy-media-${VERSION}`, PAGES = `opy-pages-${VERSION}`;
 const KEEP = [SHELL, API, MEDIA, PAGES];
 const MAX_AGE = 7 * 24 * 3600e3, PAGE_AGE = 24 * 3600e3;
@@ -44,7 +44,7 @@ async function staleWhileRevalidate(request) {
 // atualiza-se por trás. A chave é o caminho sem a pesquisa. Sem sessão, «/» devolve a tela de entrada na mesma URL: quem decide se é uma
 // página do app é o data-preview-route, nunca o endereço.
 const pageKey = (href) => { const url = new URL(href, self.location.origin); return url.origin + url.pathname; };
-const outsideApp = (path) => /^\/(?:entrar|p|e|api|assets|live)(?:\/|$)/.test(path);
+const outsideApp = (path) => /^\/(?:entrar|p|e|u|c|reuniao|api|assets|live)(?:\/|$)/.test(path);
 // Devolve a rota da página, ou undefined se não for uma. Os scripts e estilos entram ANTES da página que os pede; se faltar um, fica a cópia
 // antiga inteira.
 async function savePage(response, key, since) {

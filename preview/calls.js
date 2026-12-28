@@ -469,11 +469,11 @@ async function gpoll() {
 }
 async function shareGroupInvite() {
   if (!gc?.id || !gc?.inviteToken) { gui.st.textContent = 'Aguarde a chamada conectar para gerar o link.'; return; }
-  const inviteUrl = `${location.origin}/chat/?gcall=${encodeURIComponent(gc.id)}&invite=${encodeURIComponent(gc.inviteToken)}&kind=${encodeURIComponent(gc.kind || 'video')}`;
+  const inviteUrl = `${location.origin}/reuniao/${encodeURIComponent(gc.id)}?t=${encodeURIComponent(gc.inviteToken)}`;
   try {
     if (navigator.share) {
-      await navigator.share({ title: `Chamada em grupo · ${gc.name || 'Etnias'}`, text: 'Entre na nossa chamada de vídeo em grupo no Etnias:', url: inviteUrl });
-      gui.st.textContent = 'Convite compartilhado!';
+      await navigator.share({ title: `Reunião · ${gc.name || 'Etnias'}`, text: 'Entre na nossa reunião (não precisa ter conta no Etnias):', url: inviteUrl });
+      gui.st.textContent = 'Link da reunião compartilhado!';
       return;
     }
   } catch (e) { if (e?.name === 'AbortError') return; }
