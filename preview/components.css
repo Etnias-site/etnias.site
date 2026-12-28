@@ -903,10 +903,10 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
 .pf-actions .pf-info{flex:0 0 28px!important;width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;font-size:12.5px!important}
 .fg-tab-admin{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 @media (max-width:760px){
-  body.opy-enabled .pf-cover-btn{height:24px!important;min-height:24px!important;padding:0 9px!important;font-size:10.5px!important}
-  body.opy-enabled .pf-actions{gap:3px!important;margin:3px 0 0!important}
-  body.opy-enabled .pf-actions .pf-pill{min-height:20px!important;height:20px!important;padding:0 6px!important;font-size:10px!important;border-radius:5px!important;font-weight:700!important}
-  body.opy-enabled .pf-actions .pf-info{flex:0 0 20px!important;width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;font-size:10px!important}
+  html body.opy-enabled #conteudo .pf-cover-btn{height:24px!important;min-height:24px!important;padding:0 9px!important;font-size:10.5px!important}
+  html body.opy-enabled #conteudo .pf-actions{gap:3px!important;margin:3px 0 0!important}
+  html body.opy-enabled #conteudo .pf-actions .pf-pill{min-height:20px!important;height:20px!important;padding:0 6px!important;font-size:10px!important;border-radius:5px!important;font-weight:700!important}
+  html body.opy-enabled #conteudo .pf-actions .pf-info{flex:0 0 20px!important;width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;font-size:10px!important}
 }
 .pf-share-mini{display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 12px;margin:0 auto 12px;border-radius:12px;background:var(--color-surface-2,rgba(15,23,42,.04));border:1px solid var(--color-border,#e2e8f0);max-width:300px;text-align:left}
 .pf-share-mini-av{width:42px;height:42px;border-radius:50%;object-fit:cover;flex:0 0 42px;background:#1d4d32;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:16px}
