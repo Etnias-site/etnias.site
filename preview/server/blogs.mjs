@@ -266,6 +266,13 @@ export function blogMedia(state, id, me, isStaff = false) {
   return null;
 }
 
+// Arquivos que o Blog e os artigos desta conta já usam (publicados, em revisão ou em versões anteriores).
+export function blogFilesOf(state, accountId) {
+  const de = x => x ? [x.coverId, ...(x.blocks || []).map(b => b.mediaId)] : [];
+  return new Set([...blogsOf(state).filter(b => b.ownerId === accountId).map(b => b.coverId),
+    ...articlesOf(state).filter(a => a.ownerId === accountId).flatMap(a => [...de(a), ...de(a.pendingRevision), ...(a.versions || []).flatMap(de)])].filter(Boolean));
+}
+
 export function blogAction(state, account, body, upload = null, env = process.env, now = Date.now()) {
   if (!account) fail(401, 'Entre na sua conta pessoal para continuar.');
   // §2.1: apenas contas pessoais criam e administram Blogs (nunca páginas institucionais, lojas ou organizações).

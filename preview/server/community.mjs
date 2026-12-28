@@ -7,10 +7,19 @@ import { createHash } from 'node:crypto';
 import { readState, transact, saveMedia as storeSaveMedia, readMedia, mediaFile, localDataDir, deleteMedia, archiveAvatar } from './store.mjs';
 import * as store from './store.mjs';
 import { scheduleTranscode, transcoding, transcodeAudioToMp4, ffmpegAvailable } from './transcode.mjs';
-import { claimUploadedMedia, mediaProcessingState, DEFAULT_CHUNK_BYTES } from './uploads.mjs';
+import { claimUploadedMedia, registerUpload, mediaProcessingState, DEFAULT_CHUNK_BYTES } from './uploads.mjs';
 import { readVideoMetrics } from './video-worker.mjs';
 // Vídeo novo é guardado como veio e, em segundo plano, trocado por uma versão leve (720p, MP4 com início rápido) quando o ffmpeg existe.
 // Áudios gravados no navegador/celular (webm, ogg, wav, aac) viram M4A/AAC (+faststart) universal para tocar tanto em Android/Chrome quanto em iPhone/Safari.
+// Ações em que o pedido aponta para um arquivo enviado antes: só valem os da própria conta e os que o item já tem.
+const arquivosDoPedido = {
+  blog_save: b => [b.coverId],
+  blog_article_save: b => [b.coverId, ...(Array.isArray(b.blocks) ? b.blocks : []).map(x => x?.mediaId)],
+  community_create: b => [b.avatarId, b.coverId],
+  event_create: b => [b.coverId],
+  event_update: b => [b.coverId],
+  job_create: b => [b.logoMediaId]
+};
 const saveMedia = async (id, bytes, type) => {
   let outBytes = bytes, outType = type;
   if (/^audio\/(webm|ogg|wav|x-wav|aac)$/.test(type) && process.env.OPY_TRANSCODE !== '0' && ffmpegAvailable()) {
@@ -126,7 +135,7 @@ import {
   fotogravosDownloadOriginal,
   isFotogravosAdmin
 } from './fotogravos.mjs';
-import { blogActions, blogUploadActions, blogAction, blogsPrepareUpload, blogsHomeView, blogDetailView, articleDetailView, myBlogView, blogMedia, authorBlogForProfile, searchBlogs } from './blogs.mjs';
+import { blogActions, blogUploadActions, blogAction, blogsPrepareUpload, blogsHomeView, blogDetailView, articleDetailView, myBlogView, blogMedia, blogFilesOf, authorBlogForProfile, searchBlogs } from './blogs.mjs';
 import { isPagePublic } from './opy-pages-admin.mjs';
 import { orgPublicView } from './organization.mjs';
 import { soundUploadActions, soundsPrepareUpload, soundsRuntimeView, soundMedia } from './sounds.mjs';
@@ -1717,6 +1726,15 @@ export default async function handler(req, res) {
     }
     if (fotogravosUploadActions.has(body.action)) upload = await fotogravosPrepareUpload(body, { mediaInput, saveMedia, dataDir: localDataDir() });
     if (extrasUploadActions.includes(body.action)) upload = await extrasPrepareUpload(body, signedIn, { mediaInput, saveMedia });
+    if (localDataDir()) { // o registro de quem enviou fica no disco
+      if (upload && ['blog_media_upload', 'community_media', 'event_cover'].includes(body.action) && !body.communityId && !body.eventId) await registerUpload(localDataDir(), signedIn.id, upload);
+      const ids = new Set((Object.hasOwn(arquivosDoPedido, body.action) ? arquivosDoPedido[body.action](body) : []).map(v => String(v || '')).filter(v => /^[a-f0-9-]{36}$/i.test(v)));
+      if (ids.size) {
+        const atual = (await readState()).data, meus = blogFilesOf(atual, signedIn.id);
+        if (body.action === 'event_update') meus.add((atual.events || []).find(e => e.id === body.eventId)?.coverId);
+        for (const id of ids) if (!meus.has(id)) await claimUploadedMedia(localDataDir(), signedIn.id, id, ['image']);
+      }
+    }
     // MEGA-UTAC3 A: comentário aceita `media` (até 4 fotos, mesmo formato inline das outras ações); salvas antes da escrita e apagadas se a ação falhar.
     if (body.action === 'comment' && body.media != null) {
       // Aceita o formato novo (lista, MEGA-UTAC3 A: até 4 fotos) e o antigo da main (um objeto {data,name}).
