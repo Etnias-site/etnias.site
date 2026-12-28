@@ -29,7 +29,8 @@ sudo mkdir -p /root/.casa-opy /var/backups/casa-opy; openssl rand -hex 32 | sudo
 cat > "$T/bin/ssh" <<'SSH'
 #!/usr/bin/env bash
 if [ "${REDE:-}" = recusa ]; then echo 'ssh: connect to host vps-secreta port 22: Connection refused' >&2; exit 255; fi
-if [ "${REDE:-}" = cai ] && [ "${@: -1}" != true ]; then sudo timeout 1 bash -c "${@: -1}"; exit 255; fi
+if [ "${REDE:-}" = cai ] && [ "${@: -1}" != true ]; then sudo timeout 5 bash -c "${@: -1}"; exit 255; fi
+[ "${@: -1}" = true ] || printf 's1: conta-secreta\nerro em vps-secreta\n' >&2 # nada disto pode chegar ao log
 exec sudo bash -c "${@: -1}"
 SSH
 chmod +x "$T/bin/ssh"
@@ -49,7 +50,7 @@ sed 's/MAX_CONTAS=28/MAX_CONTAS=1/' "$T/passo.sh" > "$T/limite.sh"; corre "$T/li
 ok '[ $rc != 0 ] && diz "^PARADO: 8$" && diz "^== NOAR$" && [ "$(copias)$(sobras)" = 00 ] && [ "$(arranque)" != "$antes" ]' 'acima do limite: não grava e religa o site'
 
 corre "$T/passo.sh"
-ok '[ $rc = 0 ] && [ "$(grep -v "^t1: [0-9]*$" "$T/s" | xargs)" = "== GRAVACAO s1: 1 s2: 1 s3: 2 s4: 0 s5: 1 s6: 1 s7: 0 == COPIA g1: 3 g2: 1 g3: 0 == FIM == NOAR c1: 1" ]' 'gravação: só os números esperados'
+ok '[ $rc = 0 ] && [ "$(grep -v "^t1: [0-9]*$" "$T/s" | xargs)" = "== GRAVACAO s1: 1 s2: 1 s3: 2 s4: 0 s5: 1 s6: 1 s7: 0 == COPIA g1: 3 g2: 1 g3: 0 == FIM == NOAR c1: 1 [2 linha(s) omitida(s)]" ]' 'gravação: só os números esperados'
 no_site > "$T/dados" <<'JS'
 const { DatabaseSync } = require('node:sqlite'), db = new DatabaseSync('/data/community.sqlite', { readOnly: true });
 const l = c => db.prepare('SELECT json FROM list_items WHERE collection = ? ORDER BY pos').all(c).map(x => JSON.parse(x.json)), a = l('accounts'), r = l('posts').find(p => p.id === 'r1').repostOf;
@@ -59,9 +60,17 @@ ok '[ "$(cat "$T/dados")" = "3 0 2 true false 2" ] && le "$LEITURA"' 'os dados f
 sudo sh -c 'cat /var/backups/casa-opy/opy-20*-reparo-*.tgz.enc' | sudo openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:/root/.casa-opy/backup.key | tar xz -C "$T"
 ok '[ "$(copias)$(sobras)" = 10 ] && grep -aq NOTA "$T/copia/community-antes-do-reparo.sqlite" && [ "$(ls "$T/copia" | grep -c "^media-")" = 2 ]' 'uma cópia cifrada, com o estado de antes e o arquivo retirado; a pasta em claro saiu'
 
-antes="$(arranque)"; corre "$T/passo.sh" REDE=cai; meio="$(arranque)"
+sed 's/^timeout -k 5 120 docker run/sleep 12; &/' "$T/passo.sh" > "$T/lento.sh" # assim o corte, aos 5 s, apanha sempre o site parado
+antes="$(arranque)"; corre "$T/lento.sh" REDE=cai; meio="$(docker inspect -f '{{.State.Running}}' "$C") $(arranque)"
 while sudo pgrep -f '^bash /var/backups/casa-opy-reparo' > /dev/null; do sleep 1; done
-ok '[ $rc != 0 ] && diz "a ligação caiu a meio" && [ "$meio" = "$antes" ] && [ "$(arranque)" != "$antes" ] && le "$LEITURA" && [ "$(copias)$(sobras)" = 20 ]' 'ligação que cai: avisa, e o passo acaba sozinho com o site no ar'
+ok '[ $rc != 0 ] && diz "a ligação caiu a meio" && [ "$meio" = "false $antes" ] && [ "$(arranque)" != "$antes" ] && le "$LEITURA" && [ "$(copias)$(sobras)" = 20 ]' 'ligação que cai: avisa, e o passo acaba sozinho com o site no ar'
+
+sed 's/-k 5 120 docker run/-k 1 3 docker run/; s#< "$P/reparo.js"#<<< "setInterval(() => {}, 1000)"#' "$T/passo.sh" > "$T/pendura.sh"; corre "$T/pendura.sh"
+ok '[ $rc != 0 ] && diz "^== NOAR$" && ! diz "^== FIM$" && [ -z "$(docker ps -aqf name=reparo-063)" ] && le "$LEITURA"' 'reparo que não acaba: sai ao fim do limite e o site volta'
+
+echo "const { DatabaseSync } = require('node:sqlite'), db = new DatabaseSync('/data/community.sqlite'); process.on('SIGTERM', () => {}); db.exec('PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; ROLLBACK;'); setTimeout(() => db.close(), 12000);" > "$T/ocupa.js"
+sed "s/-k 5 120 docker run/-k 1 3 docker run/; s/--name reparo-063/--name ocupado/; s#< \"\$P/reparo.js\"#< $T/ocupa.js#" "$T/passo.sh" > "$T/ocupado.sh"; corre "$T/ocupado.sh"
+ok '[ $rc != 0 ] && [ "$(sed -n "s/^t1: //p" "$T/s")" -ge 12 ] && diz "^== NOAR$" && le "$LEITURA"' 'banco ocupado 12 s enquanto o site arranca: o passo insiste até ele o ler'
 
 echo "const { DatabaseSync } = require('node:sqlite'); new DatabaseSync('/data/community.sqlite').exec(\"INSERT INTO kv_root VALUES ('ensaio', '{')\");" | no_site
 sed 's/seq 90/seq 5/' "$T/passo.sh" > "$T/ilegivel.sh"; corre "$T/ilegivel.sh"

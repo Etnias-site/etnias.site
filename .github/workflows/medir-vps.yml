@@ -86,18 +86,20 @@ jobs:
           echo "$SCRIPT_SHA256  scripts/reparo-d72.js" | sha256sum -c --status || { echo "::error::o script não é o que foi assinado"; exit 1; }
           cat > "$RUNNER_TEMP/gravacao.sh" <<'REMOTO'
           umask 077
-          P="$(mktemp -d /var/backups/casa-opy-reparo.XXXXXX)" && install -d -m 700 -o 1000 -g 1000 "$P/copia" || exit 1
+          P="$(mktemp -d /var/backups/casa-opy-reparo.XXXXXX)" && install -d -m 700 -o 1000 -g 1000 "$P/copia" || { echo 'PARADO: 14'; exit 1; }
           cat > "$P/passo.sh" <<'FIM_DO_PASSO'
           set -uo pipefail
           P="$1"; C=casa-opy-opy-1; DB=community-antes-do-reparo.sqlite; CHAVE=/root/.casa-opy/backup.key; T0=$SECONDS
           # O /api/health responde sem abrir o banco. Esta vista pública obriga o site a lê-lo e dá 503 enquanto ele não conseguir.
           religar() {
-            docker rm -f reparo-063 >/dev/null 2>&1
             for i in $(seq 90); do
-              timeout 30 docker start "$C" >/dev/null
-              if timeout 10 docker exec "$C" wget -q -T 8 -O /dev/null 'http://127.0.0.1:8101/api/community?view=auth_branding' 2>/dev/null; then
+              timeout -k 5 20 docker rm -f reparo-063 >/dev/null 2>&1
+              timeout -k 5 30 docker start "$C" >/dev/null
+              if timeout -k 5 10 docker exec "$C" wget -q -T 8 -O /dev/null 'http://127.0.0.1:8101/api/community?view=auth_branding' 2>/dev/null; then
                 echo '== NOAR'; echo "t1: $((SECONDS - T0))"; return 0
               fi
+              # De dez em dez voltas, um arranque novo: o start não faz nada a um container que já está de pé.
+              [ $((i % 10)) != 0 ] || timeout -k 5 45 docker restart -t 10 "$C" >/dev/null
               sleep 1
             done
             return 1
@@ -117,7 +119,7 @@ jobs:
           }
           # Antes de parar o site: a mesma trava do gate-deploy-main.sh (nenhuma publicação feita na própria VPS ao mesmo tempo) e a chave da cópia.
           exec 9> /run/gate-deploy.lock
-          flock -n 9 && [ -s "$CHAVE" ] || { echo 'PARADO: 13'; rm -rf -- "${P:?}"; exit 1; }
+          flock -n 9 && [ -s "$CHAVE" ] || { echo 'PARADO: 13'; sleep 2; rm -rf -- "${P:?}"; exit 1; }
           trap fim EXIT
           timeout 60 docker stop -t 30 "$C" >/dev/null || exit 1
           timeout -k 5 120 docker run --rm -i --name reparo-063 --user node --network none -e MODO=gravar -e MAX_CONTAS=28 -e MAX_COPIAS=7 \
@@ -150,8 +152,9 @@ jobs:
           rc=${PIPESTATUS[0]}; viu() { grep -qx "$1" "$RUNNER_TEMP/gravacao.txt"; }
           if [ "$rc" = 0 ] && viu '== FIM' && viu '== NOAR'; then exit 0; fi
           case "$rc" in 124|255) echo "::error::a ligação caiu a meio: na VPS o passo segue sozinho e religa o site. Não repetir sem ver primeiro se ele responde";; esac
-          viu '== NOAR' || viu 'PARADO: 13' || echo "::error::não vi o site voltar a ler o banco"
-          echo "::error::a gravação não chegou ao fim (rc=$rc)"; exit 1
+          viu '== NOAR' || viu 'PARADO: 13' || viu 'PARADO: 14' || echo "::error::não vi o site voltar a ler o banco"
+          if viu '== FIM'; then echo "::error::os dados ficaram gravados, mas o fecho não correu bem (rc=$rc)"; else echo "::error::a gravação não chegou ao fim (rc=$rc)"; fi
+          exit 1
 
       - name: Escrever scripts remotos (fixos, só leitura)
         id: scripts
