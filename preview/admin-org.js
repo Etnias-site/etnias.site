@@ -114,24 +114,31 @@
         const term = normTxt(q.trim().replace(/^@+/, ''));
         sAccount.replaceChildren(new Option('— Sem vínculo com perfil pessoal —', ''));
         const matches = [];
+        let curIncluded = false;
         for (const a of allAccs) {
           const hay = normTxt(`${a.name} ${a.username}`);
-          const isMatch = !term || hay.includes(term);
-          if (!isMatch && a.id !== curVal) continue;
-          if (isMatch && term) matches.push(a);
+          if (!term || hay.includes(term)) matches.push(a);
+        }
+        const visible = matches.slice(0, 80);
+        for (const a of visible) {
+          if (a.id === curVal) curIncluded = true;
           sAccount.append(new Option(`${a.name || a.username}${a.username ? ' (@' + a.username + ')' : ''}`, a.id));
+        }
+        if (curVal && !curIncluded) {
+          const curObj = allAccs.find(a => a.id === curVal);
+          if (curObj) sAccount.append(new Option(`${curObj.name || curObj.username}${curObj.username ? ' (@' + curObj.username + ')' : ''}`, curObj.id));
         }
         if (autoSelect && term && matches.length > 0) {
           sAccount.value = matches[0].id;
           accHint.textContent = matches.length === 1
             ? `✓ Conta selecionada: ${matches[0].name || matches[0].username}${matches[0].username ? ' (@' + matches[0].username + ')' : ''}`
-            : `✓ ${matches.length} contas encontradas — selecionada: ${matches[0].name || matches[0].username} (abra a lista para trocar)`;
+            : `✓ ${matches.length} contas encontradas — selecionada: ${matches[0].name || matches[0].username} (mostrando ${visible.length})`;
         } else if (term && matches.length === 0) {
           sAccount.value = curVal;
           accHint.textContent = `Nenhuma conta encontrada para "${q.trim()}".`;
         } else {
           sAccount.value = curVal;
-          accHint.textContent = `${allAccs.length} contas disponíveis no Etnias.`;
+          accHint.textContent = `${allAccs.length} contas no Etnias — digite nome ou @usuário para localizar rápido.`;
         }
       };
       paintAccOpts('', false);
@@ -255,7 +262,7 @@
           ...(existing ? { id: existing.id } : {}),
           fullName: iName.value.trim(),
           photo: iPhoto.value.trim(),
-          accountId: sAccount.value,
+          accountId: sAccount.value || (iAccFilter.value.trim().startsWith('@') ? iAccFilter.value.trim() : ''),
           departmentId: sDept.value,
           categoryId: sCat.value,
           bondTypeId: sBond.value,

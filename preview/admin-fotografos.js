@@ -280,15 +280,47 @@
         el('h3', 'Configurar usuários administradores do Fotógrafos Indígenas'),
         el('p', 'Usuários designados aqui poderão administrar exclusivamente o módulo Fotógrafos Indígenas sem acesso às demais áreas da Maloca dos Caciques.', 'adm-muted')
       );
-      const mf = el('form', undefined, 'adm-inline');
+      const mf = el('form', undefined, 'org-acc-wrap');
+      const allCands = Array.isArray(adm.candidates) ? adm.candidates : [];
+      const normTxt = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const qInp = el('input');
+      qInp.type = 'search';
+      qInp.placeholder = 'Buscar conta por nome ou @usuário…';
       const sel = el('select');
-      (adm.candidates || []).forEach(c => sel.append(new Option(`${c.name} (@${c.username})`, c.id)));
+      const hint = el('small', '', 'adm-muted');
+      const paintCands = (q = '', autoSelect = false) => {
+        const term = normTxt(q.trim().replace(/^@+/, ''));
+        sel.replaceChildren();
+        const matches = [];
+        for (const c of allCands) {
+          if (term && !normTxt(`${c.name} ${c.username}`).includes(term)) continue;
+          matches.push(c);
+        }
+        const visible = matches.slice(0, 80);
+        if (!visible.length) {
+          sel.append(new Option('— Nenhuma conta encontrada —', ''));
+          hint.textContent = term ? `Nenhuma conta encontrada para "${q.trim()}".` : 'Nenhuma conta disponível.';
+          return;
+        }
+        visible.forEach(c => sel.append(new Option(`${c.name || c.username}${c.username ? ` (@${c.username})` : ''}`, c.id)));
+        if (autoSelect && term) {
+          sel.value = visible[0].id;
+          hint.textContent = matches.length === 1
+            ? `✓ Conta selecionada: ${visible[0].name || visible[0].username}${visible[0].username ? ` (@${visible[0].username})` : ''}`
+            : `✓ ${matches.length} contas encontradas — selecionada: ${visible[0].name || visible[0].username} (mostrando ${visible.length})`;
+        } else {
+          hint.textContent = `${allCands.length} contas no Etnias — digite o nome ou @usuário para localizar rápido.`;
+        }
+      };
+      paintCands('', false);
+      qInp.oninput = () => paintCands(qInp.value, true);
       const sub = el('button', 'Designar administrador do Fotógrafos', 'adm-btn is-primary'); sub.type = 'submit';
-      mf.append(sel, sub);
+      mf.append(qInp, sel, hint, sub);
       mf.onsubmit = async e => {
         e.preventDefault();
-        if (!sel.value) return;
-        await doAction({ action: 'fotogravos_admin_set_managers', userId: sel.value }, 'Administrador do Fotógrafos adicionado.');
+        const target = sel.value || qInp.value.trim();
+        if (!target) return;
+        await doAction({ action: 'fotogravos_admin_set_managers', userId: target }, 'Administrador do Fotógrafos adicionado.');
       };
       body.append(mf);
       if (!(adm.managers || []).length) {
