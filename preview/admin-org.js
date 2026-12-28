@@ -103,27 +103,47 @@
       const iAccFilter = document.createElement('input');
       iAccFilter.type = 'search';
       iAccFilter.placeholder = 'Filtrar conta por nome ou @usuário…';
+      const normTxt = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
       const sAccount = document.createElement('select');
+      const accHint = el('small', '', 'adm-muted');
       const allAccs = Array.isArray(org.candidateAccounts) && org.candidateAccounts.length
         ? org.candidateAccounts
         : (data.people || []).map(p => ({ id: String(p.key || '').replace(/^id:/, ''), name: p.name || '', username: p.username || '' })).filter(a => a.id);
-      const paintAccOpts = (q = '') => {
+      const paintAccOpts = (q = '', autoSelect = false) => {
         const curVal = sAccount.value || existing?.accountId || '';
-        const term = q.trim().toLowerCase().replace(/^@/, '');
+        const term = normTxt(q.trim().replace(/^@+/, ''));
         sAccount.replaceChildren(new Option('— Sem vínculo com perfil pessoal —', ''));
+        const matches = [];
         for (const a of allAccs) {
-          if (term && a.id !== curVal && !`${a.name} ${a.username}`.toLowerCase().includes(term)) continue;
+          const hay = normTxt(`${a.name} ${a.username}`);
+          const isMatch = !term || hay.includes(term);
+          if (!isMatch && a.id !== curVal) continue;
+          if (isMatch && term) matches.push(a);
           sAccount.append(new Option(`${a.name || a.username}${a.username ? ' (@' + a.username + ')' : ''}`, a.id));
         }
-        sAccount.value = curVal;
+        if (autoSelect && term && matches.length > 0) {
+          sAccount.value = matches[0].id;
+          accHint.textContent = matches.length === 1
+            ? `✓ Conta selecionada: ${matches[0].name || matches[0].username}${matches[0].username ? ' (@' + matches[0].username + ')' : ''}`
+            : `✓ ${matches.length} contas encontradas — selecionada: ${matches[0].name || matches[0].username} (abra a lista para trocar)`;
+        } else if (term && matches.length === 0) {
+          sAccount.value = curVal;
+          accHint.textContent = `Nenhuma conta encontrada para "${q.trim()}".`;
+        } else {
+          sAccount.value = curVal;
+          accHint.textContent = `${allAccs.length} contas disponíveis no Etnias.`;
+        }
       };
-      paintAccOpts('');
-      iAccFilter.oninput = () => paintAccOpts(iAccFilter.value);
+      paintAccOpts('', false);
+      iAccFilter.oninput = () => paintAccOpts(iAccFilter.value, true);
       sAccount.onchange = () => {
         const found = allAccs.find(a => a.id === sAccount.value);
         if (found && !iName.value.trim()) iName.value = found.name || found.username || '';
+        accHint.textContent = found
+          ? `✓ Vinculada a ${found.name || found.username}${found.username ? ' (@' + found.username + ')' : ''}`
+          : 'Sem vínculo com perfil pessoal.';
       };
-      accWrap.append(iAccFilter, sAccount);
+      accWrap.append(iAccFilter, sAccount, accHint);
 
       const sDept = document.createElement('select');
       sDept.append(new Option('— Sem departamento —', ''));
