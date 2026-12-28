@@ -1023,7 +1023,7 @@ function renderPost(post, communityContext=null){
  if(post.repostOf){
   const orig=post.repostOf;const rep=make('div',undefined,'post-repost-card');
   const repHead=make('div',undefined,'post-repost-head');
-  const origBtn=make('button','🔁 '+orig.author,'author-name-btn');origBtn.type='button';origBtn.onclick=()=>openProfile(orig.authorKey||`name:${orig.author}`,orig.author,orig.avatar||'');
+  const origBtn=make(orig.removed?'span':'button','🔁 '+orig.author,orig.removed?'':'author-name-btn');if(!orig.removed){origBtn.type='button';origBtn.onclick=()=>openProfile(orig.authorKey||`name:${orig.author}`,orig.author,orig.avatar||'');}
   repHead.append(origBtn,make('small',date(orig.createdAt)));rep.append(repHead);
   appendPostBody(orig,rep);card.append(rep);
  }
