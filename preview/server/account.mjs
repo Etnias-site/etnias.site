@@ -146,7 +146,8 @@ export function accountView(state, account, currentSessionId, now = Date.now()) 
     contact: {
       channel: primaryContact?.channel || '',
       masked: primaryContact ? maskContact(primaryContact) : '',
-      verified: !!(account.contactVerified || account.emailVerifiedAt || account.phoneVerifiedAt || account.legacyId != null),
+      // Vale para o contato mostrado em `masked`.
+      verified: !!((primaryContact?.channel === 'email' ? account.emailVerifiedAt : account.phoneVerifiedAt) || account.contactVerified || account.legacyId != null),
       email: account.googleKey || '',
       emailMasked: maskEmail(account.googleKey || ''),
       phone: phoneE164,

@@ -1368,7 +1368,7 @@ export default async function handler(req, res) {
         delete acc.mustChangePassword;
         delete acc.tempPasswordExpiresAt;
         acc.sessions = [];
-        acc.contactVerified = true;
+        // Confirma só o canal usado.
         if (channel === 'email') acc.emailVerifiedAt = Date.now();
         if (channel === 'whatsapp') acc.phoneVerifiedAt = Date.now();
         acc.passwordChangedAt = Date.now();
