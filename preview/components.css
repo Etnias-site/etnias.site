@@ -897,10 +897,32 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
 @media (max-width:760px){.gf-admin-edit-grid{grid-template-columns:1fr}}
 .org-acc-wrap{display:flex;flex-direction:column;gap:6px;width:100%}
 .org-acc-wrap input,.org-acc-wrap select{width:100%;box-sizing:border-box}
-.pf-actions{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px!important}
-.pf-actions .pf-pill{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:36px!important;height:36px!important;padding:0 14px!important;line-height:1!important;white-space:nowrap!important;box-sizing:border-box!important;text-decoration:none!important}
+.pf-cover-btn{top:10px!important;bottom:auto!important;right:10px!important;height:30px!important;min-height:30px!important;padding:0 12px!important;font-size:12px!important;border-radius:8px!important}
+.pf-actions{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important;max-width:100%!important}
+.pf-actions .pf-pill{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:28px!important;height:28px!important;padding:0 11px!important;font-size:12.5px!important;line-height:1!important;white-space:nowrap!important;box-sizing:border-box!important;text-decoration:none!important;flex:0 0 auto!important}
+.pf-actions .pf-info{flex:0 0 28px!important;width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;font-size:12.5px!important}
 .fg-tab-admin{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 @media (max-width:760px){
-  .pf-actions{gap:6px!important}
-  .pf-actions .pf-pill{min-height:34px!important;height:34px!important;padding:0 12px!important;font-size:13px!important}
+  .pf-cover-btn{height:26px!important;min-height:26px!important;padding:0 10px!important;font-size:11px!important}
+  .pf-actions{gap:4px!important;margin:4px 0 2px!important}
+  .pf-actions .pf-pill{min-height:24px!important;height:24px!important;padding:0 8px!important;font-size:11px!important;border-radius:6px!important}
+  .pf-actions .pf-info{flex:0 0 24px!important;width:24px!important;height:24px!important;min-width:24px!important;min-height:24px!important;font-size:11px!important}
+}
+.pf-share-dialog{max-width:420px;width:calc(100% - 24px);padding:20px;border-radius:16px;text-align:center}
+.pf-share-close{border:0;background:transparent;font-size:18px;cursor:pointer;color:inherit;padding:4px 8px;border-radius:8px}
+.pf-share-who{display:flex;flex-direction:column;gap:2px;margin:8px 0 14px}
+.pf-share-who strong{font-size:17px}
+.pf-share-handle{font-size:13px;color:var(--color-text-secondary,#64748b);font-weight:600}
+.pf-qr-frame{display:inline-flex;align-items:center;justify-content:center;padding:14px;background:#ffffff;border-radius:14px;border:1px solid #e2e8f0;box-shadow:0 4px 16px rgba(15,23,42,.08);margin:0 auto 10px}
+.pf-qr-frame svg{display:block;max-width:100%;height:auto}
+.pf-share-note{margin:0 0 12px;font-size:12.5px;color:var(--color-text-secondary,#64748b)}
+.pf-share-link-row{margin-bottom:14px}
+.pf-share-url{width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid var(--color-border,#cbd5e1);background:var(--color-surface-2,rgba(15,23,42,.04));color:inherit;font-size:12.5px;text-align:center}
+.pf-share-acts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.pf-share-acts .pf-pill{min-height:36px;height:36px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center}
+.community-hero-actions{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important;margin-top:10px!important}
+.community-hero-actions>button,.community-hero-actions>a{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:32px!important;height:32px!important;padding:0 12px!important;margin:0!important;font-size:12.5px!important;line-height:1!important;border-radius:8px!important;white-space:nowrap!important;box-sizing:border-box!important;flex:0 0 auto!important}
+@media (max-width:760px){
+  .community-hero-actions{gap:5px!important}
+  .community-hero-actions>button,.community-hero-actions>a{min-height:28px!important;height:28px!important;padding:0 10px!important;font-size:11.5px!important;border-radius:7px!important}
 }

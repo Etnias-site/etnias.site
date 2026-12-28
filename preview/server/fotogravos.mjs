@@ -479,7 +479,12 @@ export function fotogravosView(state, account, { baseDir = '' } = {}) {
         const a = (state.accounts || []).find(x => x.id === id);
         return a ? { id: a.id, name: a.name, username: a.username } : { id, name: id, username: '' };
       }),
-      candidates: mainAdmin ? (state.accounts || []).filter(a => a.username && !a.suspended).slice(0, 100).map(a => ({ id: a.id, name: a.name, username: a.username })) : [],
+      candidates: mainAdmin
+        ? (state.accounts || [])
+          .filter(a => !a.suspended && !a.deactivatedAt && (a.username || a.name))
+          .map(a => ({ id: a.id, name: a.name || a.username || '', username: a.username || '' }))
+          .sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username, 'pt-BR'))
+        : [],
       financialSummary: {
         grossCents: allConfirmed.reduce((s, o) => s + (o.grossCents || 0), 0),
         etniaCents: allConfirmed.reduce((s, o) => s + (o.etniaCents || 0), 0),
@@ -898,13 +903,20 @@ export function fotogravosAction(state, actor, body, upload = {}, { baseDir = ''
 
     case 'fotogravos_admin_set_managers': {
       if (!mainAdmin) fail(403, 'Somente a administração principal do Etnias pode escolher administradores do Fotógrafos.');
-      const targetId = String(body.userId || '');
-      const acc = (state.accounts || []).find(a => a.id === targetId);
-      if (!acc) fail(404, 'Usuário não encontrado.');
+      const rawRef = String(body.userId || '').trim();
+      const normRef = rawRef.replace(/^id:/i, '').replace(/^@+/, '').toLowerCase();
+      const acc = (state.accounts || []).find(a =>
+        a.id === rawRef ||
+        a.id === rawRef.replace(/^id:/i, '') ||
+        (a.username && a.username.toLowerCase() === normRef) ||
+        (a.email && a.email.toLowerCase() === normRef)
+      );
+      if (!acc) fail(404, 'Usuário não encontrado. Verifique o nome, @usuário ou e-mail.');
+      const targetId = acc.id;
       if (body.remove) f.adminUserIds = f.adminUserIds.filter(id => id !== targetId);
       else if (!f.adminUserIds.includes(targetId)) f.adminUserIds.push(targetId);
-      pushNotice(state, targetId, body.remove ? 'Administração Fotógrafos removida' : 'Você foi escolhido administrador(a) do Fotógrafos', 'Acesse Recursos → Fotógrafos Indígenas.', '/fotografos/#admin', now);
-      appendAudit(state, actor, body.remove ? 'Gestor removido' : 'Gestor designado', acc.name, '', now);
+      pushNotice(state, targetId, body.remove ? 'Administração Fotógrafos removida' : 'Você foi escolhido administrador(a) do Fotógrafos', 'Acesse Recursos → Fotógrafos Indígenas.', '/admin/#fotografos', now);
+      appendAudit(state, actor, body.remove ? 'Gestor removido' : 'Gestor designado', acc.name || acc.username, '', now);
       return { ok: true, fotogravos: fotogravosView(state, actor, { baseDir }) };
     }
 
