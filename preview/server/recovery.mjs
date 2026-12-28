@@ -120,13 +120,17 @@ function samePhoneE164(a, b) {
   const db = String(b).replace(/\D/g, '');
   if (!da || !db) return false;
   if (da === db) return true;
-  // Tolerância ao 9º dígito brasileiro (+55 + DDD + [9] + 8 dígitos).
-  const stripBr9 = d => (d.startsWith('55') && d.length === 13 && d[4] === '9') ? (d.slice(0, 4) + d.slice(5)) : d;
+  // Tolerância ao 9º dígito brasileiro (+55 + DDD + [9] + 8 dígitos). Só quando os 8 começam por 6 a 9: de 2 a 5 são
+  // telefones fixos, e o fixo e o celular com os mesmos 8 dígitos são de pessoas diferentes.
+  const stripBr9 = d => /^55\d{2}9[6-9]\d{7}$/.test(d) ? (d.slice(0, 4) + d.slice(5)) : d;
   return da.startsWith('55') && db.startsWith('55') && stripBr9(da) === stripBr9(db);
 }
 
 function findAccountByTarget(state, channel, normalizedTarget, expectedAccountId = '') {
   const accounts = state.accounts || [];
+  // O número exato vem primeiro; a tolerância ao 9 só vale quando nenhuma conta o tem.
+  const exact = channel === 'whatsapp' && accounts.find(acc => (!expectedAccountId || acc.id === expectedAccountId) && legacyPhoneToE164(acc.phone) === normalizedTarget);
+  if (exact) return exact;
   return accounts.find(acc => {
     if (expectedAccountId && acc.id !== expectedAccountId) return false;
     if (channel === 'email') return (acc.googleKey || '').toLowerCase() === normalizedTarget;

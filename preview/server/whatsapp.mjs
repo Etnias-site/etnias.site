@@ -29,9 +29,10 @@ async function resolveChatId(rawPhone, { baseUrl, apiKey, session }, fetchImpl =
   const fallbackChatId = phoneToChatId(rawPhone);
   const digits = fallbackChatId.replace(/@.*/, '');
   const candidates = [digits];
-  if (digits.startsWith('55') && digits.length === 13 && digits[4] === '9') {
+  // Só o mesmo celular tem outra forma, com ou sem o 9 (8 dígitos que começam por 6 a 9). Um fixo não tem.
+  if (/^55\d{2}9[6-9]\d{7}$/.test(digits)) {
     candidates.push(digits.slice(0, 4) + digits.slice(5));
-  } else if (digits.startsWith('55') && digits.length === 12) {
+  } else if (/^55\d{2}[6-9]\d{7}$/.test(digits)) {
     candidates.push(digits.slice(0, 4) + '9' + digits.slice(4));
   }
   for (const cand of candidates) {
