@@ -65,6 +65,94 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/medir_known_hosts"
           chmod 600 "$RUNNER_TEMP/medir_key" "$RUNNER_TEMP/medir_known_hosts"
 
+      # UTAC 063, TEMPORÁRIO: sai depois da contagem. As travas são as dos outros passos: nada é gravado na VPS, banco em readOnly +
+      # query_only, e não o abre sem -wal/-shm. Só conta. Escreve no LOG, que é público: passam só as linhas «código: número»; de um
+      # erro sai só a frase da lista, nunca a linha inteira (uma mensagem do JSON.parse cita o que estava a ler).
+      - name: Contagem UTAC 063 (SSH, só leitura)
+        timeout-minutes: 3
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+        run: |
+          set +e -uo pipefail
+          cat > "$RUNNER_TEMP/contagem.sh" <<'REMOTO'
+          docker exec -i casa-opy-opy-1 timeout 90 node --max-old-space-size=512 --no-warnings - <<'CONTAR'
+          const fs = require('node:fs'), path = require('node:path');
+          const D = process.env.OPY_LOCAL_DATA_DIR || '/data', L = process.env.OPY_LEGACY_MEDIA_DIR || '';
+          const banco = path.join(D, 'community.sqlite');
+          if (['', '-wal', '-shm'].some(s => fs.existsSync(banco + s) === false)) { console.log('PARADO'); process.exit(1); }
+          const db = new (require('node:sqlite').DatabaseSync)(banco, { readOnly: true });
+          db.exec('PRAGMA query_only = 1'); db.exec('BEGIN');
+          const lista = c => db.prepare('SELECT json FROM list_items WHERE collection = ? ORDER BY pos').all(c).map(r => JSON.parse(r.json));
+          const mapa = c => Object.fromEntries(db.prepare('SELECT entry_key AS k, json FROM map_entries WHERE collection = ?').all(c).map(r => [r.k, JSON.parse(r.json)]));
+          const contas = lista('accounts'), posts = lista('posts'), dms = lista('dms'), grupos = lista('chatGroups'), amigos = mapa('friends'), segue = mapa('follows');
+          const linha = db.prepare("SELECT json FROM kv_root WHERE key = 'chatConsent'").get(), aceite = linha ? JSON.parse(linha.json) : {};
+          db.exec('ROLLBACK'); db.close();
+
+          const comSessao = a => (a.sessions || []).length > 0;
+          const gente = (rotulo, l) => console.log(rotulo + ': ' + l.length + ' (' + l.filter(comSessao).length + ')');
+          const num = (rotulo, n) => console.log(rotulo + ': ' + n);
+          const amigo = (a, b) => (amigos[a] || []).includes(b);
+          const conta = new Map(contas.map(a => ['id:' + a.id, a]));
+
+          console.log('== TOTAIS'); gente('t1', contas); num('t2', posts.length);
+
+          console.log('== A');
+          const foto = contas.filter(a => a.avatarUrl && a.avatarId), capa = contas.filter(a => a.coverUrl && a.coverId);
+          gente('a1', foto); gente('a2', capa); gente('a3', [...new Set([...foto, ...capa])]);
+          gente('a4', contas.filter(a => (a.avatarUrl && a.legacyId && !a.avatarId) || (a.coverUrl && a.legacyId && !a.coverId)));
+
+          console.log('== B');
+          const antigas = contas.filter(a => String(a.avatarUrl || '').startsWith('/legado/')), novas = contas.filter(a => a.avatarId);
+          const some = a => { let r = a.avatarUrl.split('?')[0].slice(7); try { r = decodeURIComponent(r); } catch {} return [r, r.replace(/^\/thumbs\//, '/')].every(x => fs.existsSync(path.join(L, x)) === false); };
+          if (L && fs.existsSync(L)) { gente('b1', antigas); gente('b2', antigas.filter(some)); } else console.log('b1: NM');
+          gente('b3', novas); gente('b4', novas.filter(a => ['.bin', '.json'].every(x => fs.existsSync(path.join(D, 'media-' + a.avatarId + x)) === false)));
+
+          console.log('== C');
+          const ids = new Set(posts.map(p => p.id)), reposts = posts.filter(p => p.repostOf), inteiros = reposts.filter(p => p.repostOf.removed !== true), orfaos = inteiros.filter(p => ids.has(p.repostOf.id) === false);
+          num('c1', reposts.length); num('c2', orfaos.length); num('c3', new Set(orfaos.map(p => p.repostOf.id)).size);
+          num('c4', new Set(orfaos.map(p => p.repostOf.authorKey || p.repostOf.author)).size); num('c5', orfaos.filter(p => p.repostOf.media || p.repostOf.photos || p.repostOf.file || p.repostOf.image).length);
+          num('c6', inteiros.filter(p => conta.get(p.repostOf.authorKey)?.deactivatedAt).length);
+
+          console.log('== D');
+          const fechadas = contas.filter(a => a.privacy?.messages === 'friends'), privados = grupos.filter(g => [g.communityId, g.pageId, g.conexaoRoom, g.eventId].every(x => x ? false : true));
+          gente('d1', fechadas); num('d2', privados.length);
+          gente('d3', fechadas.filter(a => privados.some(g => { const eu = 'id:' + a.id, dono = g.createdBy || g.admins?.[0]; return (g.members || []).includes(eu) && dono && dono !== eu && amigo(eu, dono) === false; })));
+
+          console.log('== E');
+          const pares = new Map(), falou = new Set();
+          for (const m of dms) { if (m.call || String(m.toKey).startsWith('id:') === false) continue; const k = m.fromKey + '|' + m.toKey, v = pares.get(k) || { n: 0, apagadas: 0 }; v.n++; if (m.deleted) v.apagadas++; pares.set(k, v); falou.add(k); }
+          const repetidos = [...pares].filter(([k, v]) => { const [de, para] = k.split('|'), par = de < para ? de + '|' + para : para + '|' + de; return v.n > 1 && v.apagadas > 0 && falou.has(para + '|' + de) === false && aceite[par]?.status !== 'accepted' && amigo(para, de) === false && (segue[para.slice(3)] || []).includes(de) === false; });
+          num('e1', repetidos.length); num('e2', new Set(repetidos.map(([k]) => k.split('|')[1])).size);
+
+          console.log('== F');
+          const nc = posts.map(p => (p.comments || []).length); num('f1', nc.filter(n => n >= 50).length); num('f2', nc.filter(n => n >= 60).length); num('f3', nc.reduce((a, b) => Math.max(a, b), 0));
+
+          (async () => {
+            console.log('== G');
+            let e164; try { e164 = (await import('file://' + (process.platform === 'win32' ? '/' : '') + path.resolve('preview/server/phone.mjs').replaceAll('\\', '/'))).legacyPhoneToE164; } catch { console.log('g0: NM'); }
+            if (e164) {
+              const tel = new Map(); for (const a of contas) { const t = e164(a.phone); if (t) tel.set(t, [...(tel.get(t) || []), a]); }
+              const rep = [...tel.values()].filter(l => l.length > 1); num('g1', [...tel.values()].flat().length); num('g2', rep.length);
+              gente('g3', rep.flat()); num('g4', rep.reduce((m, l) => Math.max(m, l.length), 0));
+            }
+            console.log('== FIM');
+          })();
+          CONTAR
+          REMOTO
+          filtro() {
+            perl -ne '
+              if (/^(== [A-Z]+|[a-z]\d: (\d+( \(\d+\))?|NM)|PARADO)$/) { print; next }
+              if (/(Permission denied|timed out|Connection refused|Host key verification failed|No such container|is not running|SyntaxError|ERR_SQLITE_ERROR)/) { print "[aviso: $1]\n"; next }
+              $n++ if /\S/;
+              END { print "[$n linha(s) omitida(s)]\n" if $n }'
+          }
+          timeout 120 ssh -i "$RUNNER_TEMP/medir_key" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/medir_known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o ConnectTimeout=20 "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}" 'bash -s' < "$RUNNER_TEMP/contagem.sh" 2>&1 | filtro | tee "$RUNNER_TEMP/contagem.txt"
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" != 0 ] || ! grep -qx '== FIM' "$RUNNER_TEMP/contagem.txt"; then echo "::error::a contagem não chegou ao fim (rc=$rc)"; exit 1; fi
+
       - name: Escrever scripts remotos (fixos, só leitura)
         id: scripts
         continue-on-error: true
