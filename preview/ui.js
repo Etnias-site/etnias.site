@@ -456,4 +456,18 @@
       }
     } catch {}
   };
+
+  // ---------- Garante atualização da logo do Guardião no botão Recursos em todas as páginas ----------
+  const NEW_RECURSOS_SRC = '/assets/opy/icons/nav-recursos.png?v=20261228b';
+  const swapRecursosIcon = () => {
+    document.querySelectorAll('img[src*="/assets/opy/icons/nav-recursos.png"]').forEach(im => {
+      if (!String(im.getAttribute('src') || '').includes('v=20261228b')) im.src = NEW_RECURSOS_SRC;
+    });
+  };
+  swapRecursosIcon();
+  if (typeof MutationObserver === 'function' && document.documentElement) {
+    const mo = new MutationObserver(() => swapRecursosIcon());
+    mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+    setTimeout(() => mo.disconnect(), 12000);
+  }
 })();
