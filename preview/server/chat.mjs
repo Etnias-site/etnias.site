@@ -587,6 +587,8 @@ export function chatAction(state, me, body, upload) {
     return {};
   }
   if(body.action==='dm') {
+    // A página diz de que conta é o texto: se entretanto entrou outra neste navegador, não segue em nome dela.
+    if(body.meKey!==undefined && body.meKey!==mine)fail(412,'A conta mudou neste navegador. Recarregue a página.');
     const t=thread(state,me,body.toKey);
     if(String(body.toKey).startsWith('id:') && !canMessage(state,me.id,body.toKey))fail(403,'Esta pessoa só recebe mensagens de amizades.');
     if(!isPublicRoom(t.group) && t.members.some(k=>k!==mine && blocked(state,mine,k)))fail(403,'Conversa bloqueada. Não é possível enviar mensagens.');
