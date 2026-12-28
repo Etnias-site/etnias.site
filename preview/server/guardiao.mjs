@@ -98,6 +98,7 @@ export const guardiaoActions = [
 
 export const guardiaoUploadActions = [
   'guardiao_denuncia_create',
+  'guardiao_admin_denuncia_edit',
   'guardiao_ponto_create',
   'guardiao_trilha_create',
   'guardiao_vegetacao_create'
@@ -105,6 +106,7 @@ export const guardiaoUploadActions = [
 
 export const guardiaoAdminActions = [
   'guardiao_admin_denuncia_status',
+  'guardiao_admin_denuncia_edit',
   'guardiao_admin_denuncia_rotear',
   'guardiao_admin_denuncia_delete',
   'guardiao_admin_reveal',
@@ -1038,8 +1040,9 @@ export function guardiaoMedia(state, account, id) {
   if (!g || !id) return null;
   const roleInfo = getGuardiaoRole(state, account);
   for (const d of g.denuncias || []) {
-    if ((d.imageIds || []).includes(id) || (d.audioId && d.audioId === id)) {
+    if ((d.imageIds || []).includes(id) || (d.audioId && d.audioId === id) || (d.videoId && d.videoId === id)) {
       if (d.status === 'aprovado' || d.status === 'verificado' || canAccessDenuncia(roleInfo, d) || (account && d.authorId === account.id)) {
+        if (d.videoId === id) return { kind: 'video', name: 'guardiao-denuncia-video' };
         return d.audioId === id
           ? { kind: 'audio', name: 'guardiao-denuncia-audio' }
           : { kind: 'image', name: 'guardiao-denuncia' };
@@ -1051,13 +1054,24 @@ export function guardiaoMedia(state, account, id) {
   for (const p of g.pontos || []) {
     if ((p.imageIds || []).includes(id)) return servir('ponto', p, 'image', 'guardiao-ponto');
     if (p.audioId && p.audioId === id) return servir('ponto', p, 'audio', 'guardiao-ponto-audio');
+    if (p.videoId && p.videoId === id) return servir('ponto', p, 'video', 'guardiao-ponto-video');
   }
   for (const tr of g.trilhas || []) {
     if ((tr.imageIds || []).includes(id)) return servir('trilha', tr, 'image', 'guardiao-trilha');
+    if (tr.videoId && tr.videoId === id) return servir('trilha', tr, 'video', 'guardiao-trilha-video');
   }
   for (const v of g.vegetacao || []) {
     if ((v.imageIds || []).includes(id)) return servir('vegetacao', v, 'image', 'guardiao-vegetacao');
     if (v.audioId === id) return servir('vegetacao', v, 'audio', 'guardiao-vegetacao-audio');
+    if (v.videoId && v.videoId === id) return servir('vegetacao', v, 'video', 'guardiao-vegetacao-video');
+  }
+  for (const esp of state.biomas?.especies || []) {
+    if (esp.videoId && esp.videoId === id) {
+      if (esp.status === 'aprovado' || roleInfo.isGeneralAdmin || (account && esp.autor_key === `id:${account.id}`)) {
+        return { kind: 'video', name: 'guardiao-biomas-video' };
+      }
+      return null;
+    }
   }
   return null;
 }
@@ -1109,6 +1123,7 @@ function projectDenuncia(d, includePrivate = false, full = false, accountsById =
     longitude: d.longitude,
     imagens: imgUrls(d.imageIds),
     audio: d.audioId ? `/api/media?id=${d.audioId}` : '',
+    video: d.videoId ? `/api/media?id=${d.videoId}` : '',
     anonimo: !!d.anonimo,
     autor_nome: d.anonimo ? '' : (acc?.name || d.autor_nome || ''),
     autor_avatar,
@@ -1218,6 +1233,7 @@ export function guardiaoView(state, account, env = process.env, opts = {}) {
       altitude_m: p.altitude_m ?? null,
       imagens: imgUrls(p.imageIds),
       audio: p.audioId ? `/api/media?id=${p.audioId}` : '',
+      video: p.videoId ? `/api/media?id=${p.videoId}` : '',
       povo_id: p.povo_id || '',
       terra_id: p.terra_id || '',
       ...authorMeta(p.authorId, p.autor_nome),
@@ -1267,6 +1283,7 @@ export function guardiaoView(state, account, env = process.env, opts = {}) {
       distancia_m: tr.distancia_m || 0,
       duracao_s: tr.duracao_s || 0,
       imagens: imgUrls(tr.imageIds),
+      video: tr.videoId ? `/api/media?id=${tr.videoId}` : '',
       povo_id: tr.povo_id || '',
       terra_id: tr.terra_id || '',
       ...authorMeta(tr.authorId, tr.autor_nome),
@@ -1302,6 +1319,7 @@ export function guardiaoView(state, account, env = process.env, opts = {}) {
       longitude: roundSafeCoord(v.longitude),
       imagens: imgUrls(v.imageIds),
       audio: v.audioId ? `/api/media?id=${v.audioId}` : '',
+      video: v.videoId ? `/api/media?id=${v.videoId}` : '',
       ...authorMeta(v.authorId, v.autor_nome),
       canDelete: modera || (!!myId && v.authorId === myId),
       createdAt: v.createdAt,
@@ -1565,6 +1583,7 @@ export function guardiaoAction(state, account, body, upload = null, env = proces
         longitude: roundSafeCoord(lng),
         imageIds,
         audioId: upload?.audioId || '',
+        videoId: upload?.videoId || '',
         anonimo,
         autor_nome,
         authorId: account.id,
@@ -1658,6 +1677,7 @@ export function guardiaoAction(state, account, body, upload = null, env = proces
         altitude_m,
         imageIds,
         audioId: upload?.audioId || '',
+        videoId: upload?.videoId || '',
         povo_id,
         terra_id,
         comentarios: [],
@@ -1767,6 +1787,7 @@ export function guardiaoAction(state, account, body, upload = null, env = proces
         distancia_m,
         duracao_s,
         imageIds,
+        videoId: upload?.videoId || '',
         povo_id,
         terra_id,
         comentarios: [],
@@ -1852,6 +1873,7 @@ export function guardiaoAction(state, account, body, upload = null, env = proces
         longitude: roundSafeCoord(lng),
         imageIds,
         audioId: upload?.audioId || '',
+        videoId: upload?.videoId || '',
         authorId: account.id,
         autor_nome: account.name || 'Membro',
         sharedToFeed: false,
@@ -1929,7 +1951,7 @@ export function guardiaoAction(state, account, body, upload = null, env = proces
   }
 }
 
-export function guardiaoAdminAction(state, actor, body, env = process.env, now = Date.now()) {
+export function guardiaoAdminAction(state, actor, body, env = process.env, now = Date.now(), upload = null) {
   const roleInfo = getGuardiaoRole(state, actor, env);
   if (!roleInfo.isGeneralAdmin && !(roleInfo.isActive && (roleInfo.role === 'lideranca' || roleInfo.role === 'moderador'))) {
     if (roleInfo.gestor && !roleInfo.isActive) {
@@ -2124,6 +2146,88 @@ export function guardiaoAdminAction(state, actor, body, env = process.env, now =
         estadoPosterior: `encaminhada_povo (${d.povoNome})`
       });
       return { denuncia: projectDenuncia(d, true), guardiao: guardiaoView(state, actor, env) };
+    }
+
+    case 'guardiao_admin_denuncia_edit': {
+      const id = String(body.id || '');
+      const d = g.denuncias.find(x => x.id === id);
+      if (!d) fail(404, 'Denúncia não encontrada.');
+      if (!canAccessDenuncia(roleInfo, d)) fail(403, 'Sem permissão para editar esta denúncia.');
+      if (!roleInfo.isGeneralAdmin && roleInfo.role !== 'lideranca' && roleInfo.perms?.analisarDenuncia === false) {
+        fail(403, 'Seu perfil possui acesso somente leitura para denúncias.');
+      }
+      const removedIds = [];
+      const changes = [];
+      if (body.tipo && DENUNCIA_TIPOS[body.tipo] && body.tipo !== d.tipo) {
+        d.tipo = body.tipo;
+        d.classificacao = body.tipo;
+        changes.push(`tipo → ${DENUNCIA_TIPOS[body.tipo].label}`);
+      }
+      if (body.descricao !== undefined) {
+        const desc = cleanMultiline(body.descricao, 4000, true, 'a descrição');
+        if (desc.length < 5) fail(400, 'A descrição precisa ter pelo menos 5 caracteres.');
+        if (desc !== d.descricao) { d.descricao = desc; changes.push('descrição'); }
+      }
+      if (body.comunidade !== undefined) {
+        const com = clean(body.comunidade, 160, false, 'a comunidade');
+        if (com !== (d.comunidade || '')) { d.comunidade = com; changes.push('comunidade'); }
+      }
+      if (body.cosmovisao !== undefined) {
+        const cosmo = cleanMultiline(body.cosmovisao, 2000, false, 'a cosmovisão');
+        if (cosmo !== (d.cosmovisao || '')) { d.cosmovisao = cosmo; changes.push('cosmovisão'); }
+      }
+      if (body.data_ocorrencia !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(String(body.data_ocorrencia))) {
+        if (d.data_ocorrencia !== body.data_ocorrencia) { d.data_ocorrencia = String(body.data_ocorrencia); changes.push('data'); }
+      }
+      if (body.latitude !== undefined && body.longitude !== undefined && body.latitude !== '' && body.longitude !== '') {
+        const la = Number(body.latitude), ln = Number(body.longitude);
+        if (!Number.isFinite(la) || !Number.isFinite(ln) || Math.abs(la) > 90 || Math.abs(ln) > 180) {
+          fail(400, 'Coordenadas inválidas.');
+        }
+        const rLa = roundSafeCoord(la), rLn = roundSafeCoord(ln);
+        if (rLa !== d.latitude || rLn !== d.longitude) {
+          d.latitude = rLa; d.longitude = rLn;
+          changes.push('coordenadas');
+        }
+      }
+      d.imageIds = Array.isArray(d.imageIds) ? d.imageIds : [];
+      if (Array.isArray(body.removeImageIds) && body.removeImageIds.length) {
+        const rmSet = new Set(body.removeImageIds.map(String));
+        d.imageIds = d.imageIds.filter(imgId => {
+          if (rmSet.has(imgId)) { removedIds.push(imgId); return false; }
+          return true;
+        });
+        if (removedIds.length) changes.push(`${removedIds.length} foto(s) removida(s)`);
+      }
+      if (upload?.imageIds?.length) {
+        const room = Math.max(0, 6 - d.imageIds.length);
+        const added = upload.imageIds.slice(0, room);
+        d.imageIds.push(...added);
+        if (added.length) changes.push(`+${added.length} foto(s)`);
+      }
+      if (body.removeVideo && d.videoId) {
+        removedIds.push(d.videoId);
+        d.videoId = '';
+        changes.push('vídeo removido');
+      }
+      if (upload?.videoId) {
+        if (d.videoId && d.videoId !== upload.videoId) removedIds.push(d.videoId);
+        d.videoId = upload.videoId;
+        changes.push('vídeo atualizado');
+      }
+      d.updatedAt = now;
+      d.historico ||= [];
+      const resumo = changes.length ? `Editada na curadoria (${changes.join(', ')})` : 'Denúncia revisada na curadoria';
+      d.historico.push({ at: now, byId: actor.id, byName: actor.name || 'Curadoria', acao: 'edicao', resumo });
+      if (d.historico.length > 60) d.historico.splice(0, d.historico.length - 60);
+      appendAudit(state, actor, 'Denúncia editada', `${DENUNCIA_TIPOS[d.tipo]?.label || d.tipo}${d.comunidade ? ` · ${d.comunidade}` : ''}`, resumo, now, {
+        povoId: d.povoId || '',
+        povoNome: d.povoNome || '',
+        terraId: d.terraId || '',
+        terraNome: d.terraNome || '',
+        denunciaId: d.id
+      });
+      return { denuncia: projectDenuncia(d, true), removedIds, guardiao: guardiaoView(state, actor, env) };
     }
 
     case 'guardiao_admin_denuncia_delete': {
