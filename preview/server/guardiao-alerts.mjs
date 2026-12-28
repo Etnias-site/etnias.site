@@ -4,7 +4,6 @@ import { legacyPhoneToE164 } from './phone.mjs';
 import { recoveryChannelsStatus } from './recovery.mjs';
 import { sendWahaText } from './whatsapp.mjs';
 import { isEnvAdmin } from './rbac.mjs';
-import { roleOf } from './admin.mjs';
 
 function cleanStr(v, max = 200) {
   return String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -85,7 +84,7 @@ export function resolveAlertRecipients(state, denuncia, routing = {}, env = proc
   // Inclui automaticamente administradores gerais da plataforma mesmo que não estejam em state.guardiao.gestores.
   for (const acc of accounts) {
     if (!acc || !acc.id) continue;
-    if (!(isEnvAdmin(acc, env) || roleOf(acc) === 'admin')) continue;
+    if (!(isEnvAdmin(acc, env) || acc.role === 'admin')) continue;
     const gm = gestorByUserId.get(acc.id);
     if (gm && gm.status && gm.status !== 'ativo') continue;
     const nome = cleanStr(gm?.nomeCompleto || acc.name || 'Administrador', 80);
