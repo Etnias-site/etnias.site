@@ -31,7 +31,7 @@ import { providerConfigured, eligibleForRecovery, contactOf, issueCode, checkCod
 import { whatsappAdminActions, handleWhatsAppAdminAction, sendWahaText, wahaConfigured } from './whatsapp.mjs';
 import { normalizePhone, validCountry, legacyPhoneToE164, COUNTRIES } from './phone.mjs';
 import { publicBrandingView, publicBrandingMediaIds } from './auth-branding.mjs';
-import { googleAuthConfig, startGoogleAuth, handleGoogleCallback } from './google-auth.mjs';
+import { emailConfirmed, googleAuthConfig, startGoogleAuth, handleGoogleCallback } from './google-auth.mjs';
 import { recordConsent, sensitiveChange, purgeAccount, dueForPurge, TERMS_VERSION } from './lgpd.mjs';
 
 import { chatActions, chatSnapshot, chatUnreadCount, chatAction, chatMedia, recordTypingEphemeral } from './chat.mjs';
@@ -51,7 +51,7 @@ import { plainText } from './plain-text.mjs';
 import { sanitizeBody } from './sanitize.mjs';
 import { mp4Seconds, MAX_VIDEO_SECONDS } from './video-meta.mjs';
 import { linkPreview, linkImage } from './link-preview.mjs';
-import { postMediaIds, orphanMediaIds, findPostMedia } from './post-media.mjs';
+import { postMediaIds, findPostMedia, repostSemOriginal, retirarPublicacao } from './post-media.mjs';
 import { planActions, planAction, plansView, planOf, planBadge, decidePlanRequest, decideVerification, userGamificationView, awardMissionPoints } from './planos.mjs';
 import { boostActions, boostAction, sponsoredFor, financeView, settleBoosts } from './impulsos.mjs';
 import { areaView } from './areas.mjs';
@@ -123,7 +123,8 @@ import {
   fotogravosView,
   fotogravosMedia,
   fotogravosMaracaItems,
-  fotogravosDownloadOriginal
+  fotogravosDownloadOriginal,
+  isFotogravosAdmin
 } from './fotogravos.mjs';
 import { blogActions, blogUploadActions, blogAction, blogsPrepareUpload, blogsHomeView, blogDetailView, articleDetailView, myBlogView, blogMedia, authorBlogForProfile, searchBlogs } from './blogs.mjs';
 import { isPagePublic } from './opy-pages-admin.mjs';
@@ -398,6 +399,18 @@ function mentionKeys(ids, ctx) {
   for (const id of ids || []) { const u = ctx.accountsById.get(id)?.username; if (u) out[u] = `id:${id}`; }
   return out;
 }
+// Cópias da foto gravadas dentro da publicação (repost do arquivo, placar do Tupan): quando há conta, vale a foto atual dela.
+function repostAvatar(r, state, ctx) {
+  if (!r.avatar) return r.avatar;
+  const key = String(r.authorKey || '');
+  const conta = ctx.accountsById.get(key.startsWith('id:') ? key.slice(3) : state.posts.find(x => x.id === r.id)?.authorId);
+  // Conta desativada ou em exclusão: não se mostra foto nenhuma.
+  return !conta ? r.avatar : ctx.hiddenKeys.has(`id:${conta.id}`) ? '' : personAvatar(conta);
+}
+function projectScoreboard(sb, ctx) {
+  const lado = l => { const conta = l?.userId && ctx.accountsById.get(l.userId); return conta ? { ...l, avatar: ctx.hiddenKeys.has(`id:${conta.id}`) ? '' : personAvatar(conta) } : l; };
+  return sb ? { ...sb, left: lado(sb.left), right: lado(sb.right) } : null;
+}
 function projectPost(p, me, state, ctx) {
   const aKey = authorKeyOf(p);
   const author = ctx.accountsById.get(p.authorId);
@@ -406,6 +419,8 @@ function projectPost(p, me, state, ctx) {
   // post: se ficasse com o pai oculto, era órfã e a UI (que só renderiza respostas debaixo do pai) escondia o
   // texto de OUTRA pessoa — efeito colateral medido e aqui fechado.
   const comentariosOcultos = new Set((p.comments || []).filter(c => ctx.hiddenKeys.has(c.authorKey)).map(c => c.id));
+  // Conta desativada volta: o repost só troca a cópia pelo aviso ao ler, sem apagar nada.
+  const rep = ctx.hiddenKeys.has(p.repostOf?.authorKey) ? repostSemOriginal(p.repostOf) : p.repostOf;
   // F1 (Ronda 4): o bloco da live no feed também não nomeia o convidado que pediu exclusão/desativou a conta.
   const liveProj = projectLive(p);
   if (liveProj && p.live?.guest?.userId && ctx.hiddenKeys.has(`id:${p.live.guest.userId}`)) liveProj.guest = '';
@@ -413,13 +428,13 @@ function projectPost(p, me, state, ctx) {
     ...(page ? { page: { id: page.id, name: page.name, avatar: pageAvatar(page) }, ...(p.visitorPost ? { pageVisitorPost: true } : {}) } : {}),
     id: p.id, text: p.text, mentions: mentionKeys(p.mentions, ctx), author: p.author, authorKey: aKey, following: ctx.followed.has(aKey), friendStatus: friendStatusOf(state, ctx.myKey, aKey),
     origin: p.origin || 'preview', createdAt: p.createdAt, alt: p.alt || '', image: p.image || '', images: p.photos?.length > 1 ? p.photos.map(m => `/api/media?id=${m.id}`) : Array.isArray(p.images) && p.images.length > 1 ? p.images : [],
-    avatar: archiveAvatar(p) || personAvatar(author), verified: !!author?.verified, authorPlan: planBadge(author), attachmentMissing: !!p.attachmentMissing,
+    avatar: author ? personAvatar(author) : archiveAvatar(p), verified: !!author?.verified, authorPlan: planBadge(author), attachmentMissing: !!p.attachmentMissing,
     media: mapMedia(p.media), ...(Array.isArray(p.subtitles) && p.subtitles.length ? { subtitles: p.subtitles } : {}), file: mapMedia(p.file), audio: mapMedia(p.audio), link: p.link || null, location: p.location || '', live: liveProj,
     communityId: p.communityId || '', communityName: p.communityId ? (ctx.communityNames.get(p.communityId) || p.communityName || '') : '',
     communityVisibility: p.communityVisibility || 'public', communityApproval: p.communityApproval || '', communityHidden: !!p.communityHidden,
     audience: p.audience, feeling: p.feeling || '', bgColor: p.bgColor || '', own: p.authorId === me.id,
     shares: p.shares || 0,
-    repostOf: p.repostOf ? { ...p.repostOf, media: mapMedia(p.repostOf.media), file: mapMedia(p.repostOf.file), audio: mapMedia(p.repostOf.audio), images: p.repostOf.photos?.length > 1 ? p.repostOf.photos.map(m => `/api/media?id=${m.id}`) : p.repostOf.images || [], photos: undefined } : null,
+    repostOf: rep ? { ...rep, avatar: repostAvatar(rep, state, ctx), media: mapMedia(rep.media), file: mapMedia(rep.file), audio: mapMedia(rep.audio), images: rep.photos?.length > 1 ? rep.photos.map(m => `/api/media?id=${m.id}`) : rep.images || [], photos: undefined } : null,
     reactions: Object.fromEntries(ctx.reactionIds.map(r => [r, Object.values(p.reactions || {}).filter(v => v === r).length])), reaction: p.reactions?.[me.id] || '',
     reactedBy: reactorNames(p, me, ctx),
     // P1-3 (UTAC UX-FIX): durante os 30 dias de carência a conta continua na base (a exclusão tem de ser reversível),
@@ -427,7 +442,7 @@ function projectPost(p, me, state, ctx) {
     comments: (p.comments || []).filter(c => !comentariosOcultos.has(c.id)).map(c => ({ id: c.id, author: c.author, authorKey: c.authorKey, avatar: avatarOfKey(ctx, c.authorKey), verified: !!(c.authorKey?.startsWith('id:') && ctx.accountsById.get(c.authorKey.slice(3))?.verified), plan: c.authorKey?.startsWith('id:') ? planBadge(ctx.accountsById.get(c.authorKey.slice(3))) : null, text: c.text, media: (Array.isArray(c.media) ? c.media : (c.media ? [c.media] : [])).map(m => ({ id: m.id, kind: 'image', type: m.type || '', name: m.name || '', url: `/api/media?id=${m.id}` })), sticker: c.sticker ? { id: c.sticker.id, name: c.sticker.name, url: (c.sticker.id ? stickerById(state, c.sticker.id)?.assetUrl : '') || c.sticker.assetUrl || `/api/media?id=${c.sticker.mediaId}` } : null, mentions: mentionKeys(c.mentions, ctx), createdAt: c.createdAt, editedAt: c.editedAt || 0,
       parentId: (c.parentId && !comentariosOcultos.has(c.parentId)) ? c.parentId : '', likes: (c.likes || []).length, liked: (c.likes || []).includes(ctx.myKey), authorLiked: !!p.authorId && (c.likes || []).includes(`id:${p.authorId}`), own: c.authorKey === ctx.myKey })),
     editedAt: p.editedAt || 0, saved: (p.saves || []).includes(me.id), commentsClosed: (!!p.authorId && !canComment(state, me.id, p.authorId)) || (!!page && page.allowComments === false && !pageRole(page, ctx.accountsById.get(me.id))),
-    tupanScoreboard: p.tupanScoreboard || null,
+    tupanScoreboard: projectScoreboard(p.tupanScoreboard, ctx),
     turiawaraMatch: p.turiawaraMatch || null,
     guardiaoCard: p.guardiaoCard || null,
     boosted: (() => { const ab = (state.boosts || []).find(b => b.postId === p.id && b.status === 'ativo'); return ab ? { boostId: ab.id, kind: ab.kind, label: 'Postagem impulsionada' } : null; })(),
@@ -799,8 +814,9 @@ function snapshot(state, me) {
   const activeLvl = effectiveLevel(state, ctx.accountsById.get(me.id));
   const grInfo = getGuardiaoRole(state, ctx.accountsById.get(me.id));
   const guardiaoRole = grInfo?.isActive ? { role: grInfo.role, canModerate: !!(grInfo.isGeneralAdmin || grInfo.role === 'lideranca' || grInfo.role === 'moderador'), povoNome: grInfo.gestor?.povoNome || '' } : null;
+  const canManageFotografos = isFotogravosAdmin(state, ctx.accountsById.get(me.id));
   const mCfg = momentosConfigOf(state);
-  return { presence, me: { ...me, role: activeLvl || me.role, guardiaoRole, availability: (ctx.accountsById.get(me.id)?.availability) || '', muted: state.mutes?.[myKey] || [] }, mediaLimits: { maxVideoMb: mCfg.maxSizeMb, maxVideoSeconds: mCfg.maxSeconds, maxImageMb: mCfg.maxImageSizeMb, maxResolution: mCfg.maxResolution, maxUploadsPerUser: mCfg.maxUploadsPerUser, chunkSizeBytes: DEFAULT_CHUNK_BYTES }, reactionSet: reactionSet(state), reactionAll: reactionConfig(state).map(r => ({ id: r.id, label: r.label, category: r.category || 'Etnias', ...(r.mediaId ? { mediaId: r.mediaId } : {}), ...(r.assetUrl ? { assetUrl: r.assetUrl } : {}) })), usernameInfo: usernameInfo((state.accounts || []).find(a => a.id === me.id) || {}, state), i18n: i18nFor(state, (state.accounts || []).find(a => a.id === me.id)), announcements: announcementsFor(state, me), feedCampaigns: feedCampaignsFor(state), posts, postsHasMore: page.hasMore, stories, dms, directory, communities, unreadChatCount, unreadNotifications: notificationItems(state, me, ctx).filter(i => i.unread).length, pushPublicKey: pushPublicKey(), liveEnabled: liveEnabled(), lives: liveNow(state, me), povos: povosOf(state), sponsored, group: { joined: primaryGroup ? primaryGroup.joined : !!state.interests[me.id], count: primaryGroup ? primaryGroup.membersCount : Object.values(state.interests).filter(Boolean).length }, saberes, music, submissions, etnia, iaraTickets: iaraTickets(state, me.id),
+  return { presence, me: { ...me, role: activeLvl || me.role, guardiaoRole, canManageFotografos, availability: (ctx.accountsById.get(me.id)?.availability) || '', muted: state.mutes?.[myKey] || [] }, mediaLimits: { maxVideoMb: mCfg.maxSizeMb, maxVideoSeconds: mCfg.maxSeconds, maxImageMb: mCfg.maxImageSizeMb, maxResolution: mCfg.maxResolution, maxUploadsPerUser: mCfg.maxUploadsPerUser, chunkSizeBytes: DEFAULT_CHUNK_BYTES }, reactionSet: reactionSet(state), reactionAll: reactionConfig(state).map(r => ({ id: r.id, label: r.label, category: r.category || 'Etnias', ...(r.mediaId ? { mediaId: r.mediaId } : {}), ...(r.assetUrl ? { assetUrl: r.assetUrl } : {}) })), usernameInfo: usernameInfo((state.accounts || []).find(a => a.id === me.id) || {}, state), i18n: i18nFor(state, (state.accounts || []).find(a => a.id === me.id)), announcements: announcementsFor(state, me), feedCampaigns: feedCampaignsFor(state), posts, postsHasMore: page.hasMore, stories, dms, directory, communities, unreadChatCount, unreadNotifications: notificationItems(state, me, ctx).filter(i => i.unread).length, pushPublicKey: pushPublicKey(), liveEnabled: liveEnabled(), lives: liveNow(state, me), povos: povosOf(state), sponsored, group: { joined: primaryGroup ? primaryGroup.joined : !!state.interests[me.id], count: primaryGroup ? primaryGroup.membersCount : Object.values(state.interests).filter(Boolean).length }, saberes, music, submissions, etnia, iaraTickets: iaraTickets(state, me.id),
     myPages: postablePages(state, (state.accounts || []).find(a => a.id === me.id)),
     soundsRuntime: soundsRuntimeView(state, (state.accounts || []).find(a => a.id === me.id)),
     rail: { events: upcomingEvents(state), saberes: (saberesView(state, me, new URLSearchParams()).trilhas || []).slice(0, 3).map(t => ({ id: t.id, title: t.title, povo: t.povo || '', cover: t.cover, lessonsCount: t.lessonsCount })) } };
@@ -1201,7 +1217,7 @@ export default async function handler(req, res) {
         let named = story?.media || null;
         if (!named) {
           const post = postsWithMedia(state, id).find(p => visible(p, me, state));
-          const postVisivel = post && { ...post, comments: (post.comments || []).filter(c => !hidden.has(c.authorKey)) };
+          const postVisivel = post && { ...post, repostOf: hidden.has(post.repostOf?.authorKey) ? null : post.repostOf, comments: (post.comments || []).filter(c => !hidden.has(c.authorKey)) };
           const profileOwner = (state.accounts || []).find(a => (a.avatarId === id || a.coverId === id) && (a.id === me.id || !hidden.has(`id:${a.id}`)));
           const brandingAsset = publicBrandingMediaIds(state, { includeDraft: roleOf(account) === 'admin' }).has(id);
           const campaignAsset = (state.feedCampaigns || []).some(c => c.mediaId === id && (c.active !== false || roleOf(account) === 'admin'));
@@ -1320,7 +1336,9 @@ export default async function handler(req, res) {
         const a = accountsOf(state).find(x => x.id === found.id); if (!a) return;
         outcome = checkCode(a, 'recover', body.code, secret);
         if (outcome !== 'ok') return;
+        if (!emailConfirmed(a)) delete a.googleSub; // como em recovery_confirm
         a.password = hashed; delete a.legacyPassword; delete a.mustChangePassword; delete a.tempPasswordExpiresAt; a.sessions = []; a.contactVerified = true; a.passwordChangedAt = Date.now();
+        if (contactOf(a)?.channel === 'email') a.emailVerifiedAt = Date.now();
       });
       if (outcome !== 'ok') fail(400, 'Código inválido ou vencido. Peça um código novo.');
       return res.end(JSON.stringify({ ok: true }));
@@ -1366,7 +1384,9 @@ export default async function handler(req, res) {
         delete acc.mustChangePassword;
         delete acc.tempPasswordExpiresAt;
         acc.sessions = [];
-        acc.contactVerified = true;
+        // Primeira prova deste e-mail: a ligação Google que a conta tinha pode ser de outra pessoa.
+        if (channel === 'email' && !emailConfirmed(acc)) delete acc.googleSub;
+        // Confirma só o canal usado.
         if (channel === 'email') acc.emailVerifiedAt = Date.now();
         if (channel === 'whatsapp') acc.phoneVerifiedAt = Date.now();
         acc.passwordChangedAt = Date.now();
@@ -1684,7 +1704,17 @@ export default async function handler(req, res) {
     if (eventUploadActions.includes(body.action)) upload = await eventsPrepareUpload(body, signedIn, { mediaInput, saveMedia });
     if (jobUploadActions.includes(body.action)) upload = await jobsPrepareUpload(body, signedIn, { mediaInput, saveMedia });
     if (coletaUploadActions.includes(body.action)) upload = await coletaPrepareUpload(body, signedIn, { mediaInput, saveMedia });
-    if (guardiaoUploadActions.includes(body.action)) upload = await guardiaoPrepareUpload(body, { mediaInput, saveMedia });
+    if (guardiaoUploadActions.includes(body.action)) {
+      upload = await guardiaoPrepareUpload(body, { mediaInput, saveMedia });
+      if (body.uploadedVideoId) {
+        const claimedVid = await claimUploadedMedia(localDataDir(), signedIn.id, body.uploadedVideoId, ['video']);
+        upload.videoId = claimedVid.id;
+      }
+    }
+    if (body.action === 'biomas_especie_create' && body.uploadedVideoId) {
+      const claimedVid = await claimUploadedMedia(localDataDir(), signedIn.id, body.uploadedVideoId, ['video']);
+      body.videoId = claimedVid.id;
+    }
     if (fotogravosUploadActions.has(body.action)) upload = await fotogravosPrepareUpload(body, { mediaInput, saveMedia, dataDir: localDataDir() });
     if (extrasUploadActions.includes(body.action)) upload = await extrasPrepareUpload(body, signedIn, { mediaInput, saveMedia });
     // MEGA-UTAC3 A: comentário aceita `media` (até 4 fotos, mesmo formato inline das outras ações); salvas antes da escrita e apagadas se a ação falhar.
@@ -1820,7 +1850,7 @@ export default async function handler(req, res) {
       if (groupCallActions.includes(body.action)) { gcallResult = groupCallAction(state, me, body); if (gcallResult.notify?.length) pushNotice = { to: gcallResult.notify, payload: gcallResult.push }; return; }
       if (liveActions.includes(body.action)) { liveResult = liveAction(state, me, body); if (liveResult.notify?.length) pushNotice = { to: liveResult.notify, payload: liveResult.push }; return; }
       if (guardiaoAdminActions.includes(body.action)) {
-        guardiaoAdminResult = guardiaoAdminAction(state, currentAccount, body);
+        guardiaoAdminResult = guardiaoAdminAction(state, currentAccount, body, process.env, Date.now(), upload);
         if (guardiaoAdminResult?.removedIds) removedIds.push(...guardiaoAdminResult.removedIds);
         if (guardiaoAdminResult?.broadcastPush) {
           const bp = guardiaoAdminResult.broadcastPush;
@@ -2041,6 +2071,8 @@ export default async function handler(req, res) {
           const field = body.kind === 'avatar' ? 'avatarId' : 'coverId';
           if (currentAccount[field]) removedIds.push(currentAccount[field]);
           if (upload) currentAccount[field] = upload.id; else delete currentAccount[field];
+          // A imagem trazida do Etnias antigo tem prioridade nas leituras: trocar ou apagar também a retira.
+          delete currentAccount[body.kind === 'avatar' ? 'avatarUrl' : 'coverUrl'];
           activeMe = member(currentAccount);
           break;
         }
@@ -2411,9 +2443,7 @@ export default async function handler(req, res) {
           const staff = post.authorId !== me.id && roleOf(currentAccount);
           if (post.authorId !== me.id && !staff) fail(403, 'Somente quem publicou pode excluir esta publicação.');
           if (staff) adminLog(state, currentAccount, 'Publicação excluída pela moderação', post.author, text(String(body.reason || ''), 300, false), { postId: post.id, excerpt: (post.text || 'Publicação com mídia').slice(0, 280) });
-          const remaining = state.posts.filter(p => p.id !== post.id);
-          removedIds = [...orphanMediaIds(post, remaining), ...commentMediaIds(post.comments)];
-          state.posts = remaining; break;
+          removedIds = [...retirarPublicacao(state, post), ...commentMediaIds(post.comments)]; break;
         }
         case 'join': {
           ensureCommunities(state);

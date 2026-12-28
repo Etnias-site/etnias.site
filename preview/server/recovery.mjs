@@ -31,7 +31,8 @@ export const providerConfigured = (env = process.env) => {
 };
 
 export const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
-const hashLegacyCode = (code, account, purpose, secret) => createHash('sha256').update(`${secret}|${account.id}|${purpose}|${code}`).digest();
+// O contato entra no cálculo: o código vale só para o e-mail ou telefone que o recebeu.
+const hashLegacyCode = (code, account, purpose, secret) => createHash('sha256').update(`${secret}|${account.id}|${purpose}|${contactOf(account)?.to || ''}|${code}`).digest();
 
 // Contas importadas do Etnias 1.0 têm contato vindo do sistema antigo; as novas entram na recuperação após confirmar o contato.
 export const eligibleForRecovery = account => !!(account.contactVerified || account.emailVerifiedAt || account.phoneVerifiedAt || account.legacyId != null) && !!contactOf(account);

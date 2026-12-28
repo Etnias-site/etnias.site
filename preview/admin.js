@@ -95,16 +95,23 @@ async function load(forceFull = false) {
       fetch('/api/community?view=fotografos', { credentials: 'same-origin', cache: 'no-store' }).then(async r => ({ ok: r.ok, d: await r.json().catch(() => ({})) })),
       api18()
     ]);
-    if (gRes.status === 'fulfilled' && gRes.value.ok && gRes.value.d?.guardiaoAdmin) {
-      const gd = gRes.value.d;
-      guardiaoOnly = true; fotografosOnly = false; translatorOnly = false; tab = 'guardiao';
-      data = { viewer: gd.viewer || { name: '' }, role: gd.role || 'guardiao', level: gd.role || 'guardiao', guardiaoAdmin: gd.guardiaoAdmin, openAlerts: 0 };
-      render();
-      return;
-    }
-    if (fRes.status === 'fulfilled' && fRes.value.ok && fRes.value.d?.isFotogravosAdmin) {
-      fotografosOnly = true; translatorOnly = false; tab = 'fotografos';
-      data = { viewer: { name: '' }, role: 'fotografos', openAlerts: 0 };
+    const hasGuardiao = gRes.status === 'fulfilled' && gRes.value.ok && !!gRes.value.d?.guardiaoAdmin;
+    const hasFotografos = fRes.status === 'fulfilled' && fRes.value.ok && !!(fRes.value.d?.isAdmin || fRes.value.d?.isFotogravosAdmin);
+    const wantFotografos = (location.hash || '').replace(/^#/, '') === 'fotografos';
+    if (hasGuardiao || hasFotografos) {
+      guardiaoOnly = hasGuardiao;
+      fotografosOnly = hasFotografos;
+      translatorOnly = false;
+      tab = (wantFotografos && hasFotografos) ? 'fotografos' : (hasGuardiao ? 'guardiao' : 'fotografos');
+      const gd = hasGuardiao ? gRes.value.d : null;
+      const fd = hasFotografos ? fRes.value.d : null;
+      data = {
+        viewer: gd?.viewer || { name: fd?.me?.name || '' },
+        role: hasFotografos && (wantFotografos || !hasGuardiao) ? 'parceiro' : (gd?.role || 'guardiao'),
+        level: hasFotografos && (wantFotografos || !hasGuardiao) ? 'parceiro' : (gd?.role || 'guardiao'),
+        ...(gd?.guardiaoAdmin ? { guardiaoAdmin: gd.guardiaoAdmin } : {}),
+        openAlerts: 0
+      };
       render();
       return;
     }
@@ -1278,11 +1285,14 @@ function render() {
     : id === 'entregas' ? (data.pendingSummary?.shipping || 0)
     : id === 'guardiao' ? (data.pendingSummary?.guardiao || 0)
     : id === 'mercado' ? mkPending : 0;
+  const restrictedTabs = [];
+  if (translatorOnly) restrictedTabs.push('traducoes');
+  if (fotografosOnly) restrictedTabs.push('fotografos');
+  if (guardiaoOnly) restrictedTabs.push('guardiao');
+  if (marketOnly) restrictedTabs.push('mercado');
   const visibleIds = new Set(
-    (translatorOnly ? tabs.filter(x => x[0] === 'traducoes')
-      : fotografosOnly ? tabs.filter(x => x[0] === 'fotografos')
-      : guardiaoOnly ? tabs.filter(x => x[0] === 'guardiao')
-      : marketOnly ? tabs.filter(x => x[0] === 'mercado')
+    (restrictedTabs.length
+      ? tabs.filter(x => restrictedTabs.includes(x[0]))
       : tabs.filter(x => (x[0] !== 'desenvolvimento' || data.development) && (x[0] !== 'branding' || data.branding) && (x[0] !== 'mercado' || data.marketAdmin) && (x[0] !== 'momentos' || data.momentosAdmin) && (x[0] !== 'eventos' || data.eventsAdmin) && (x[0] !== 'empregos' || data.jobsAdmin) && (x[0] !== 'coleta' || data.coletaAdmin) && (x[0] !== 'organizacao' || data.organization) && (x[0] !== 'sons' || data.soundsAdmin) && (x[0] !== 'pagamentos' || data.paymentsAdmin) && (x[0] !== 'entregas' || data.shippingAdmin) && (x[0] !== 'guardiao' || data.guardiaoAdmin))
     ).map(x => x[0])
   );
@@ -1295,7 +1305,7 @@ function render() {
   sidebar.setAttribute('aria-label', 'Navegação administrativa');
   const sBrand = el('div', undefined, 'adm-side-brand');
   const sBrandTxt = el('div');
-  sBrandTxt.append(el('strong', translatorOnly ? 'Traduções' : fotografosOnly ? 'Fotógrafos Admin' : guardiaoOnly ? 'Guardião da Floresta' : marketOnly ? 'Mercado Admin' : 'Maloca dos Caciques'), el('small', 'Etnias.site · Gestão'));
+  sBrandTxt.append(el('strong', translatorOnly ? 'Traduções' : (fotografosOnly && tab === 'fotografos') ? 'Fotógrafos Admin' : guardiaoOnly ? 'Guardião da Floresta' : marketOnly ? 'Mercado Admin' : 'Maloca dos Caciques'), el('small', 'Etnias.site · Gestão'));
   const sClose = btn('✕', () => { drawerOpen = false; render(); }, 'adm-side-close');
   sClose.setAttribute('aria-label', 'Fechar menu');
   sBrand.append(sBrandTxt, sClose);

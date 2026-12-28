@@ -146,7 +146,8 @@ export function accountView(state, account, currentSessionId, now = Date.now()) 
     contact: {
       channel: primaryContact?.channel || '',
       masked: primaryContact ? maskContact(primaryContact) : '',
-      verified: !!(account.contactVerified || account.emailVerifiedAt || account.phoneVerifiedAt || account.legacyId != null),
+      // Vale para o contato mostrado em `masked`.
+      verified: !!((primaryContact?.channel === 'email' ? account.emailVerifiedAt : account.phoneVerifiedAt) || account.contactVerified || account.legacyId != null),
       email: account.googleKey || '',
       emailMasked: maskEmail(account.googleKey || ''),
       phone: phoneE164,
@@ -447,6 +448,7 @@ export function accountAction(state, account, body, currentSessionId, now = Date
       const outcome = checkCode(account, 'verify', body.code, process.env.OPY_SESSION_SECRET, now);
       if (outcome !== 'ok') return { refused: 'Código inválido ou vencido. Peça um código novo.' };
       account.contactVerified = true;
+      if (contactOf(account)?.channel === 'email') account.emailVerifiedAt = now;
       return {};
     }
     // Consentimentos revogáveis a qualquer momento: dados sensíveis (povo e pertencimento) e cidade no perfil.
