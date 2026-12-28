@@ -1407,6 +1407,12 @@ async function renderProfilePhotosManager(slot){
 function renderProfileActions(person,own,actions){
  if(!actions)return;
  if(own){
+  if(S.state?.me?.canManageFotografos){
+   const fBtn=make('a','Fotógrafos Indígenas','pf-pill pf-pill-green');
+   fBtn.href='/admin/#fotografos';
+   fBtn.title='Acessar painel administrativo de Fotógrafos Indígenas';
+   actions.append(fBtn);
+  }
   const participating=person.conexao?.participate!==false;
   const partBtn=button(participating?'Conexão: Ativo':'Ativar Conexão',async()=>{
    partBtn.disabled=true;

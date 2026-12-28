@@ -267,6 +267,14 @@ function buildSpeciesCard(esp, d, toast, reload) {
     aud.src = esp.audio.data;
     card.append(aud);
   }
+  if (esp.video) {
+    const vid = el('video', undefined, 'gf-vid-player');
+    vid.controls = true;
+    vid.playsInline = true;
+    vid.preload = 'none';
+    vid.src = esp.video;
+    card.append(vid);
+  }
   if (Array.isArray(esp.arquivos) && esp.arquivos.length) {
     const fl = el('div', undefined, 'bio-card-files');
     esp.arquivos.forEach(f => {
@@ -556,8 +564,9 @@ function paintForm(host, d, terras, povos, organizacoes, toast, reload) {
     paintMedia();
   };
 
+  const bioVideo = window.OpyGuardiaoMedia?.createVideoWidget ? window.OpyGuardiaoMedia.createVideoWidget() : null;
   mediaGrid.append(rear.b, front.b, mic.b, fileBtn.b);
-  mediaBox.append(mediaGrid, fileInp, thumbsEl, audioPrevEl, filesPrevEl);
+  mediaBox.append(mediaGrid, fileInp, thumbsEl, audioPrevEl, filesPrevEl, ...(bioVideo ? [bioVideo.el] : []));
 
   const mapBox = el('div', undefined, 'gf-picker-stage gf-den-picker');
   const coordNote = el('small', 'Toque no mapa Planeta Brasil para marcar a região (espécies ameaçadas têm coordenada protegida automaticamente).', 'bio-nota');
@@ -584,6 +593,7 @@ function paintForm(host, d, terras, povos, organizacoes, toast, reload) {
   form.append(g1, lHab, lFonte, tradLbl, mediaBox, mapBox, coordNote, sub);
   form.onsubmit = async e => {
     e.preventDefault();
+    if (bioVideo?.isUploading()) { toast('Aguarde o vídeo terminar de carregar e otimizar antes de enviar.', true); return; }
     if (recActive) stopRec();
     sub.disabled = true;
     try {
@@ -604,6 +614,7 @@ function paintForm(host, d, terras, povos, organizacoes, toast, reload) {
         imagens: imagens.map(x => x.data),
         ...(audioPayload ? { audio: audioPayload } : {}),
         ...(arquivos.length ? { arquivos } : {}),
+        ...(bioVideo?.getId() ? { uploadedVideoId: bioVideo.getId() } : {}),
         ...(picked ? { latitude: picked.lat, longitude: picked.lng } : {}),
       });
       toast('Espécie catalogada no módulo BIOMAS!');

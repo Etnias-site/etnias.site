@@ -1893,11 +1893,16 @@ function create(container, opts = {}) {
             d.imagens.slice(0, 3).forEach(u => { const im = el('img'); im.src = u; im.alt = 'Registro'; imgs.append(im); });
             body.append(imgs);
           }
+          if (d.video) {
+            const vid = el('video', undefined, 'gf-vid-player');
+            vid.controls = true; vid.playsInline = true; vid.preload = 'none'; vid.src = d.video;
+            body.append(vid);
+          }
           const acts = el('div', undefined, 'gm-pop-actions');
           const dSub = `${d.data_ocorrencia ? d.data_ocorrencia.split('-').reverse().join('/') : ''}${d.comunidade ? ` · ${d.comunidade}` : ''}`;
           acts.append(
             makeShareLinkBtn({ denuncia: d.id, lat: d.latitude, lng: d.longitude }, `${d.tipoLabel || d.tipo}${d.comunidade ? ` · ${d.comunidade}` : ''}`),
-            makeSnapshotBtn(`${emoji} ${d.tipoLabel || d.tipo}`, dSub, `${Number(d.latitude).toFixed(2)}°, ${Number(d.longitude).toFixed(2)}°`)
+            makeSnapshotBtn(`${emoji} ${d.tipoLabel || d.tipo}`, dSub, `${Number(d.latitude).toFixed(2)}°, ${Number(d.longitude).toFixed(2)}°`, { lat: Number(d.latitude), lng: Number(d.longitude) })
           );
           body.append(acts);
         });
@@ -2065,8 +2070,8 @@ function create(container, opts = {}) {
               zb.onclick = () => fitCoords(m.rings[0], 1.8);
               row.append(
                 zb,
-                makeShareLinkBtn({ uf: m.uf, municipio: m.id, regiao: `${m.nome} · ${m.uf}` }, `${m.nome} (${m.uf})`),
-                makeSnapshotBtn(`${isMarajo ? '🏝️ ' : '🏛️ '}${m.nome} · ${m.uf}`, `${isMarajo ? 'Arquipélago do Marajó · ' : ''}IBGE ${m.id}`, `${m.center[0].toFixed(2)}°, ${m.center[1].toFixed(2)}°`)
+                makeShareLinkBtn({ uf: m.uf, municipio: m.id, lat: m.center[0], lng: m.center[1], regiao: `${m.nome} · ${m.uf}` }, `${m.nome} (${m.uf})`),
+                makeSnapshotBtn(`${isMarajo ? '🏝️ ' : '🏛️ '}${m.nome} · ${m.uf}`, `${isMarajo ? 'Arquipélago do Marajó · ' : ''}IBGE ${m.id}`, `${m.center[0].toFixed(2)}°, ${m.center[1].toFixed(2)}°`, { coords: m.rings?.[0], lat: m.center[0], lng: m.center[1] })
               );
               body.append(row);
             });
@@ -2294,7 +2299,7 @@ function create(container, opts = {}) {
     return b;
   }
 
-  function makeSnapshotBtn(title, subtitle = '', coordsTxt = '') {
+  function makeSnapshotBtn(title, subtitle = '', coordsTxt = '', snapTarget = null) {
     const b = el('button', '📸 Foto da região', 'preview-secondary cx-mini-btn');
     b.type = 'button';
     b.onclick = async e => {
@@ -2302,49 +2307,123 @@ function create(container, opts = {}) {
       b.disabled = true;
       b.textContent = '📸 Gerando foto…';
       try {
-        const W = 1200, H = 720;
+        // Se o mapa estiver muito distante, aproxima automaticamente a região alvo antes de fotografar
+        if (snapTarget) {
+          const needFrame = isPlanet() ? (globe.r < 1200) : (vb.w > MAP_W * 0.45);
+          if (needFrame) {
+            if (Array.isArray(snapTarget.coords) && snapTarget.coords.length >= 3) {
+              fitCoords(snapTarget.coords, 1.8);
+            } else if (Number.isFinite(snapTarget.lat) && Number.isFinite(snapTarget.lng)) {
+              flyTo(snapTarget.lat, snapTarget.lng, 0.14);
+            }
+            await new Promise(r => setTimeout(r, 520));
+          }
+        }
+
+        const W = 1200, H = 720, FOOT_H = 104, MAP_OUT_H = H - FOOT_H;
         const cv = document.createElement('canvas');
         cv.width = W; cv.height = H;
         const ctx = cv.getContext('2d');
-        // Fundo escuro elegante do mapa
-        const grad = ctx.createLinearGradient(0, 0, 0, H);
+
+        // Fundo base do mapa (área superior)
+        const grad = ctx.createLinearGradient(0, 0, 0, MAP_OUT_H);
         grad.addColorStop(0, '#07131e');
         grad.addColorStop(1, '#0d2233');
         ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, W, H);
-        // Copia o globo/satélite se não estiver tainted por CORS
+        ctx.fillRect(0, 0, W, MAP_OUT_H);
+
+        // Clip rigoroso na área do mapa para nada vazar sob o rodapé
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, W, MAP_OUT_H);
+        ctx.clip();
+
+        // Calcula o enquadramento proporcional (cover) entre o viewBox do SVG e W x MAP_OUT_H
+        const curVb = isPlanet() ? { x: 0, y: 0, w: MAP_W, h: MAP_H } : vb;
+        const scale = Math.max(W / curVb.w, MAP_OUT_H / curVb.h);
+        const drawW = curVb.w * scale;
+        const drawH = curVb.h * scale;
+        const offX = (W - drawW) / 2;
+        const offY = (MAP_OUT_H - drawH) / 2;
+
+        // 1. Copia o globo/satélite 3D (bgCanvas) se visível
         try {
-          if (planetCanvas && planetCanvas.width > 0) {
-            ctx.drawImage(planetCanvas, 0, 0, W, H);
+          if (bgCanvas && !bgCanvas.hidden && bgCanvas.width > 0 && bgCanvas.height > 0) {
+            const cScale = Math.max(W / bgCanvas.width, MAP_OUT_H / bgCanvas.height);
+            const cw = bgCanvas.width * cScale;
+            const ch = bgCanvas.height * cScale;
+            ctx.drawImage(bgCanvas, (W - cw) / 2, (MAP_OUT_H - ch) / 2, cw, ch);
           }
         } catch {}
-        // Desenha o SVG vetorial (limites, municípios, Terras Indígenas e pinos)
+
+        // 2. Desenha tiles de satélite/OSM same-origin presentes em gOsmTiles diretamente no canvas
+        try {
+          const tileImgs = Array.from(gOsmTiles?.querySelectorAll('image') || []);
+          if (tileImgs.length) {
+            await Promise.all(tileImgs.map(tEl => new Promise(done => {
+              const href = tEl.getAttribute('href') || tEl.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || '';
+              if (!href) return done();
+              const tx = Number(tEl.getAttribute('x')) || 0;
+              const ty = Number(tEl.getAttribute('y')) || 0;
+              const tw = Number(tEl.getAttribute('width')) || 0;
+              const th = Number(tEl.getAttribute('height')) || 0;
+              if (tw <= 0 || th <= 0) return done();
+              const im = new Image();
+              im.crossOrigin = 'anonymous';
+              im.onload = () => {
+                try {
+                  ctx.drawImage(im, offX + (tx - curVb.x) * scale, offY + (ty - curVb.y) * scale, tw * scale, th * scale);
+                } catch {}
+                done();
+              };
+              im.onerror = () => done();
+              im.src = href;
+            })));
+          }
+        } catch {}
+
+        // 3. Desenha o SVG vetorial com estilos inline (rótulos claros e legíveis) e proporção exata
         try {
           const clone = svg.cloneNode(true);
           clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-          clone.setAttribute('width', String(W));
-          clone.setAttribute('height', String(H));
+          clone.setAttribute('viewBox', `${curVb.x} ${curVb.y} ${curVb.w} ${curVb.h}`);
+          clone.setAttribute('width', String(Math.round(drawW)));
+          clone.setAttribute('height', String(Math.round(drawH)));
+          clone.querySelector('.gm-layer-osm')?.remove();
+          const st = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+          st.textContent = [
+            'text{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}',
+            '.gm-muni-lbl{font-size:8.2px;font-weight:700;fill:#f0f9ff;paint-order:stroke;stroke:rgba(7,19,30,0.95);stroke-width:2.8px;stroke-linejoin:round}',
+            '.gm-muni-lbl.is-marajo{font-size:9px;font-weight:800;fill:#bae6fd}',
+            '.gm-state-lbl{fill:#e2e8f0;paint-order:stroke;stroke:rgba(7,19,30,0.9);stroke-width:2.4px}',
+            '.gm-nature-lbl{fill:#bbf7d0;paint-order:stroke;stroke:rgba(7,19,30,0.92);stroke-width:2.4px}'
+          ].join('');
+          clone.insertBefore(st, clone.firstChild);
           const xml = new XMLSerializer().serializeToString(clone);
           const svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
           const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = svgUrl; });
-          ctx.drawImage(img, 0, 0, W, H);
+          ctx.drawImage(img, offX, offY, drawW, drawH);
         } catch {}
-        // Faixa inferior com identificação da região / denúncia e selo Etnias.site
-        ctx.fillStyle = 'rgba(12, 20, 28, 0.9)';
-        ctx.fillRect(0, H - 104, W, 104);
+
+        ctx.restore();
+
+        // 4. Rodapé 100% opaco com identificação da região / denúncia e selo Etnias.site
+        ctx.fillStyle = '#0b141d';
+        ctx.fillRect(0, MAP_OUT_H, W, FOOT_H);
         ctx.fillStyle = '#22c55e';
-        ctx.fillRect(0, H - 104, W, 4);
+        ctx.fillRect(0, MAP_OUT_H, W, 4);
         ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'left';
         ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
-        ctx.fillText(String(title || 'Guardião da Floresta').slice(0, 64), 28, H - 56);
+        ctx.fillText(String(title || 'Guardião da Floresta').slice(0, 64), 28, H - 54);
         ctx.fillStyle = '#cbd5e1';
         ctx.font = '600 18px system-ui, -apple-system, sans-serif';
         const metaLine = [subtitle, coordsTxt, new Date().toLocaleDateString('pt-BR')].filter(Boolean).join(' · ');
-        ctx.fillText(metaLine.slice(0, 96), 28, H - 22);
+        ctx.fillText(metaLine.slice(0, 96), 28, H - 20);
         ctx.fillStyle = '#86efac';
         ctx.textAlign = 'right';
         ctx.font = 'bold 18px system-ui, -apple-system, sans-serif';
-        ctx.fillText('🌿 Guardião da Floresta · etnias.site', W - 28, H - 22);
+        ctx.fillText('🌿 Guardião da Floresta · etnias.site', W - 28, H - 20);
 
         const slug = String(title || 'regiao').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 36) || 'regiao';
         const fname = `guardiao-${slug}.png`;
@@ -2403,8 +2482,8 @@ function create(container, opts = {}) {
       zb.onclick = () => fitCoords(t.coordenadas, 1.7);
       row.append(
         zb,
-        makeShareLinkBtn({ terra: t.id }, t.nome),
-        makeSnapshotBtn(`⚑ ${t.nome}`, `Povo ${t.povo} · ${meta.label}`, `${c[0].toFixed(2)}°, ${c[1].toFixed(2)}°`)
+        makeShareLinkBtn({ terra: t.id, lat: c[0], lng: c[1] }, t.nome),
+        makeSnapshotBtn(`⚑ ${t.nome}`, `Povo ${t.povo} · ${meta.label}`, `${c[0].toFixed(2)}°, ${c[1].toFixed(2)}°`, { coords: t.coordenadas, lat: c[0], lng: c[1] })
       );
       body.append(row);
     });
@@ -2420,7 +2499,7 @@ function create(container, opts = {}) {
       row.append(
         zb,
         makeShareLinkBtn({ lat: n.lat, lng: n.lng, regiao: n.nome }, n.nome),
-        makeSnapshotBtn(`${n.emoji} ${n.nome}`, n.sub, `${n.lat.toFixed(2)}°, ${n.lng.toFixed(2)}°`)
+        makeSnapshotBtn(`${n.emoji} ${n.nome}`, n.sub, `${n.lat.toFixed(2)}°, ${n.lng.toFixed(2)}°`, { lat: n.lat, lng: n.lng })
       );
       body.append(row);
     });
@@ -2875,7 +2954,7 @@ function create(container, opts = {}) {
             const acts = el('div', undefined, 'gm-pop-actions');
             acts.append(
               makeShareLinkBtn({ denuncia: d.id, lat: d.latitude, lng: d.longitude }, d.tipoLabel || d.tipo),
-              makeSnapshotBtn(`${emoji} ${d.tipoLabel || d.tipo}`, d.comunidade || '', `${Number(d.latitude).toFixed(2)}°, ${Number(d.longitude).toFixed(2)}°`)
+              makeSnapshotBtn(`${emoji} ${d.tipoLabel || d.tipo}`, d.comunidade || '', `${Number(d.latitude).toFixed(2)}°, ${Number(d.longitude).toFixed(2)}°`, { lat: Number(d.latitude), lng: Number(d.longitude) })
             );
             body.append(acts);
           });
@@ -2908,8 +2987,8 @@ function create(container, opts = {}) {
               );
               const row = el('div', undefined, 'gm-pop-actions');
               row.append(
-                makeShareLinkBtn({ uf: m.uf, municipio: m.id, regiao: `${m.nome} · ${m.uf}` }, `${m.nome} (${m.uf})`),
-                makeSnapshotBtn(`${isMarajo ? '🏝️ ' : '🏛️ '}${m.nome} · ${m.uf}`, `${isMarajo ? 'Arquipélago do Marajó · ' : ''}IBGE ${m.id}`, `${m.center[0].toFixed(2)}°, ${m.center[1].toFixed(2)}°`)
+                makeShareLinkBtn({ uf: m.uf, municipio: m.id, lat: m.center[0], lng: m.center[1], regiao: `${m.nome} · ${m.uf}` }, `${m.nome} (${m.uf})`),
+                makeSnapshotBtn(`${isMarajo ? '🏝️ ' : '🏛️ '}${m.nome} · ${m.uf}`, `${isMarajo ? 'Arquipélago do Marajó · ' : ''}IBGE ${m.id}`, `${m.center[0].toFixed(2)}°, ${m.center[1].toFixed(2)}°`, { coords: m.rings?.[0], lat: m.center[0], lng: m.center[1] })
               );
               body.append(row);
             });
