@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@vercel/blob": "3.0.0",
+    "@vercel/blob": "3.0.1",
     "bcryptjs": "^3.0.3",
     "web-push": "3.6.7"
   },
