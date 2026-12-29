@@ -71,6 +71,7 @@ const visitedIds = new Set();
 const route = () => new URLSearchParams(location.search).get('p');
 
 async function paintList() {
+  document.body.classList.remove('is-page-open');
   const urlScope = new URLSearchParams(location.search).get('scope');
   if (urlScope && ['all', 'following', 'mine'].includes(urlScope)) scope = urlScope;
   const wrap = make('div', undefined, 'pg-list');
@@ -162,10 +163,12 @@ function card(p) {
 
 /* ---------- página (/paginas/?p=ID) ---------- */
 async function paintPage(id) {
+  document.body.classList.add('is-page-open');
   root.replaceChildren(make('p', 'Carregando página…', 'pg-empty'));
   let pg;
   try { pg = await get(new URLSearchParams({ view: 'page', id }).toString()); }
   catch (e) {
+    document.body.classList.remove('is-page-open');
     const w = make('div', undefined, 'pg-list');
     w.append(make('p', e.message, 'pg-empty'), Object.assign(make('a', 'Ver todas as páginas'), { href: '/paginas/' }));
     root.replaceChildren(w);
