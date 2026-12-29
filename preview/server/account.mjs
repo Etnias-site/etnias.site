@@ -5,7 +5,7 @@ import { checkPassword } from './session.mjs';
 import { capList, FOLLOWS_MAX } from './caps.mjs';
 import { exportAccountData, recordConsent, DELETION_GRACE_DAYS as GRACE } from './lgpd.mjs';
 import { tooMany, note } from './throttle.mjs';
-import { providerConfigured, contactOf, issueCode, checkCode, recoveryChannelsStatus } from './recovery.mjs';
+import { providerConfigured, contactOf, issueCode, checkCode, recoveryChannelsStatus, recordSecurityEvent } from './recovery.mjs';
 import { newSecret, otpauthUri, verifyCode, newBackupCodes } from './totp.mjs';
 import { COUNTRIES, legacyPhoneToE164, maskEmail, maskPhone, normalizePhone, validCountry } from './phone.mjs';
 import { pageRole } from './pages.mjs';
@@ -18,12 +18,6 @@ const DAY = 864e5;
 const keyOf = id => `id:${id}`;
 
 function fail(status, message) { const error = new Error(message); error.status = status; throw error; }
-
-export function recordSecurityEvent(account, event, detail = '', now = Date.now()) {
-  account.securityLog ||= [];
-  account.securityLog.push({ event, detail: String(detail || '').slice(0, 120), at: now });
-  if (account.securityLog.length > 30) account.securityLog = account.securityLog.slice(-30);
-}
 
 // Regras de visibilidade calculadas uma vez por estado (o feed consulta isso para cada publicação).
 const rulesCache = new WeakMap();
