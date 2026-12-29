@@ -751,6 +751,126 @@ function manageSection(pg) {
     wrap.append(cfgBox);
   }
 
+  // 2B. Conta para receber repasses do Etnias (somente quando a página é de venda / Loja)
+  if (pg.shopEnabled && pg.canEdit) {
+    const pa = pg.store?.payoutAccount || null;
+    const payBox = make('section', undefined, 'pf-card pg-payout-card');
+    const payHead = make('div', undefined, 'pg-payout-head');
+    payHead.append(
+      make('h2', 'Conta para receber repasses do Etnias'),
+      make('span', pa ? 'Conta cadastrada' : 'Pendente de cadastro', `pg-payout-badge ${pa ? 'is-ok' : 'is-warn'}`)
+    );
+    payBox.append(
+      payHead,
+      make('p', 'Cadastre sua chave PIX e/ou conta bancária para que o Etnias realize os repasses das compras feitas nesta loja. Esses dados ficam privados e visíveis apenas para quem administra esta página e o financeiro do Etnias.', 'set-desc')
+    );
+    if (pa?.updatedAt) {
+      const summary = [
+        pa.pixKey ? `PIX (${String(pa.pixKeyType || '').toUpperCase()}): ${pa.pixKey}` : '',
+        pa.bankName && pa.accountNumber ? `${pa.bankName} · Ag ${pa.agency} · Conta ${pa.accountNumber}` : ''
+      ].filter(Boolean).join(' · ');
+      payBox.append(make('p', `Atualizada em ${fmtShort(pa.updatedAt)} · ${summary}`, 'pg-payout-meta'));
+    }
+
+    const pf = make('form', undefined, 'pg-payout-form');
+    const makeSelect = (label, name, options, value) => {
+      const lb = make('label');
+      lb.append(make('span', label, 'pg-label'));
+      const sel = document.createElement('select');
+      sel.name = name;
+      for (const [v, t] of options) sel.append(new Option(t, v));
+      if (value) sel.value = value;
+      lb.append(sel);
+      return [lb, sel];
+    };
+    const [mLab, mSel] = makeSelect('Forma de recebimento dos repasses *', 'method', [
+      ['pix', 'PIX (mais rápido — recomendado)'],
+      ['bank', 'Conta bancária (TED / Transferência)'],
+      ['both', 'PIX + Conta bancária']
+    ], pa?.method || 'pix');
+    const [hLab, hIn] = input('Titular da conta (nome completo ou razão social) *', 'holderName', {
+      max: 120, required: true, value: pa?.holderName || '', placeholder: 'Ex.: Associação Indígena / Nome completo'
+    });
+    const [dLab, dIn] = input('CPF ou CNPJ do titular *', 'holderDocument', {
+      max: 24, required: true, value: pa?.holderDocument || '', placeholder: 'Somente números ou com pontuação'
+    });
+
+    const pixGroup = make('div', undefined, 'pg-payout-grid');
+    const [ptLab, ptSel] = makeSelect('Tipo de chave PIX *', 'pixKeyType', [
+      ['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['email', 'E-mail'], ['phone', 'Celular'], ['random', 'Chave aleatória']
+    ], pa?.pixKeyType || 'cpf');
+    const [pkLab, pkIn] = input('Chave PIX *', 'pixKey', {
+      max: 140, value: pa?.pixKey || '', placeholder: 'Informe a chave PIX para repasse'
+    });
+    pixGroup.append(ptLab, pkLab);
+
+    const bankGroup = make('div', undefined, 'pg-payout-grid');
+    const [bnLab, bnIn] = input('Banco (nome ou código) *', 'bankName', {
+      max: 80, value: pa?.bankName || '', placeholder: 'Ex.: Banco do Brasil (001), Caixa (104), Nubank (260)'
+    });
+    const [agLab, agIn] = input('Agência *', 'agency', {
+      max: 20, value: pa?.agency || '', placeholder: 'Ex.: 1234-5'
+    });
+    const [acLab, acIn] = input('Conta com dígito *', 'accountNumber', {
+      max: 30, value: pa?.accountNumber || '', placeholder: 'Ex.: 12345-6'
+    });
+    const [atLab, atSel] = makeSelect('Tipo de conta *', 'accountType', [
+      ['corrente', 'Conta corrente'], ['poupanca', 'Conta poupança'], ['pagamento', 'Conta de pagamento']
+    ], pa?.accountType || 'corrente');
+    bankGroup.append(bnLab, agLab, acLab, atLab);
+
+    const [nLab, nIn] = input('Observações para o financeiro (opcional)', 'notes', {
+      max: 240, value: pa?.notes || '', placeholder: 'Ex.: Preferência de repasse semanal ou nome fantasia da loja'
+    });
+
+    const syncMethodFields = () => {
+      const m = mSel.value || 'pix';
+      const needPix = m === 'pix' || m === 'both';
+      const needBank = m === 'bank' || m === 'both';
+      pixGroup.hidden = !needPix;
+      pkIn.required = needPix;
+      bankGroup.hidden = !needBank;
+      bnIn.required = needBank;
+      agIn.required = needBank;
+      acIn.required = needBank;
+    };
+    mSel.onchange = syncMethodFields;
+    syncMethodFields();
+
+    const idGrid = make('div', undefined, 'pg-payout-grid');
+    idGrid.append(hLab, dLab);
+    const savePay = make('button', pa ? 'Atualizar conta para repasses' : 'Salvar conta para repasses', 'opy-primary');
+    savePay.type = 'submit';
+    pf.append(mLab, idGrid, pixGroup, bankGroup, nLab, savePay);
+    pf.onsubmit = async e => {
+      e.preventDefault();
+      savePay.disabled = true;
+      try {
+        await change({
+          action: 'page_payout_account_save',
+          pageId: pg.id,
+          method: mSel.value,
+          holderName: hIn.value,
+          holderDocument: dIn.value,
+          pixKeyType: ptSel.value,
+          pixKey: pkIn.value,
+          bankName: bnIn.value,
+          agency: agIn.value,
+          accountNumber: acIn.value,
+          accountType: atSel.value,
+          notes: nIn.value
+        });
+        toast('Conta para repasses do Etnias salva com sucesso!');
+        await paintPage(pg.id);
+      } catch (er) {
+        showError(er.message);
+        savePay.disabled = false;
+      }
+    };
+    payBox.append(pf);
+    wrap.append(payBox);
+  }
+
   // 3. Equipe e permissões da página
   const teamBox = make('section', undefined, 'pf-card pg-team');
   teamBox.append(make('h2', 'Colaboradores da página'), make('p', 'Moderação cria eventos. Administração também edita a página e publica em nome dela. Só quem criou a página escolhe administradores.', 'set-desc'));

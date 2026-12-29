@@ -347,7 +347,7 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
               help: `Saldo disponível e conciliado: ${fmtBRL(b.available)} (${b.moduleLabel}). Dados bancários serão armazenados criptografados (AES-256-GCM).`,
               fields: [
                 { name: 'amount', label: 'Valor do repasse (R$) *', value: (b.available / 100).toFixed(2).replace('.', ','), required: true },
-                { name: 'bankDetails', label: 'Chave Pix ou dados bancários do beneficiário *', required: true, placeholder: 'Chave Pix / Banco / Agência / Conta' },
+                { name: 'bankDetails', label: 'Chave Pix ou dados bancários do beneficiário *', value: b.savedBankDetails || '', required: true, placeholder: 'Chave Pix / Banco / Agência / Conta' },
                 { name: 'justification', label: 'Observação', value: `Repasse ${b.moduleLabel}` }
               ],
               confirmLabel: 'Solicitar repasse'

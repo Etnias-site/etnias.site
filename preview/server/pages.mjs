@@ -28,7 +28,7 @@ import { deleteJobsOfPage, jobsForPage } from './jobs.mjs';
 import { deleteColetasOfPage, coletasForPage } from './coleta.mjs';
 
 export const pageActions = [
-  'page_create', 'page_update', 'page_submit', 'page_settings', 'page_media',
+  'page_create', 'page_update', 'page_submit', 'page_settings', 'page_payout_account_save', 'page_media',
   'page_follow', 'page_role', 'page_chat', 'page_event_save', 'page_event_delete', 'page_event_rsvp',
   'page_report', 'page_visit', 'page_delete'
 ];
@@ -275,6 +275,7 @@ export function pageView(state, me, id) {
       shippingPreferences: storeShippingPrefs,
       shippingAddresses: storeShippingAddresses,
       responsible: page.store?.responsible || {},
+      payoutAccount: page.store?.payoutAccount || null,
       documents: (page.store?.documents || []).map(d => ({ id: d.id, docType: d.docType, label: d.label, name: d.name, status: d.status, notes: d.notes || '', uploadedAt: d.uploadedAt, url: `/api/media?id=${d.mediaId}` })),
       history: (page.store?.history || []).slice().reverse(),
       analytics: page.store?.analytics || { pageViews: 0, productViews: 0, checkouts: 0, purchases: 0, revenueCents: 0, recentEvents: [] }
@@ -543,6 +544,42 @@ export function pageAction(state, account, body, upload) {
       if (typeof body.shopEnabled === 'boolean') p.shopEnabled = body.shopEnabled && cfg.settings.allowShopDefault !== false;
       recordHistory(p, account, 'Configurações de participação/loja atualizadas', pageStatusOf(p), pageStatusOf(p));
       return { pageId: p.id };
+    }
+
+    case 'page_payout_account_save': {
+      const p = findAny();
+      if (!canEdit(state, p, account)) fail(403, 'Só quem administra a página pode cadastrar a conta para repasses.');
+      if (!p.shopEnabled) fail(400, 'Ative o modo Loja da página antes de cadastrar a conta para repasses.');
+      const method = ['pix', 'bank', 'both'].includes(body.method) ? body.method : 'pix';
+      const holderName = clean(body.holderName, 120, true, 'o nome do titular da conta');
+      if (holderName.length < 3) fail(400, 'Informe o nome completo ou razão social do titular.');
+      const rawDoc = String(body.holderDocument || '').replace(/\D/g, '');
+      if (rawDoc.length !== 11 && rawDoc.length !== 14) fail(400, 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para o titular.');
+      const pixKeyType = ['cpf', 'cnpj', 'email', 'phone', 'random'].includes(body.pixKeyType) ? body.pixKeyType : 'cpf';
+      const pixKey = clean(body.pixKey, 140, method === 'pix' || method === 'both', 'a chave PIX');
+      const bankName = clean(body.bankName, 80, method === 'bank' || method === 'both', 'o banco');
+      const agency = clean(body.agency, 20, method === 'bank' || method === 'both', 'a agência');
+      const accountNumber = clean(body.accountNumber, 30, method === 'bank' || method === 'both', 'o número da conta');
+      const accountType = ['corrente', 'poupanca', 'pagamento'].includes(body.accountType) ? body.accountType : 'corrente';
+      const notes = clean(body.notes, 240, false, 'observações');
+      p.store ||= {};
+      p.store.payoutAccount = {
+        method,
+        holderName,
+        holderDocument: rawDoc,
+        pixKeyType: (method === 'pix' || method === 'both') ? pixKeyType : '',
+        pixKey: (method === 'pix' || method === 'both') ? pixKey : '',
+        bankName: (method === 'bank' || method === 'both') ? bankName : '',
+        agency: (method === 'bank' || method === 'both') ? agency : '',
+        accountNumber: (method === 'bank' || method === 'both') ? accountNumber : '',
+        accountType: (method === 'bank' || method === 'both') ? accountType : '',
+        notes,
+        updatedAt: now,
+        updatedBy: account.id,
+        updatedByName: account.name || ''
+      };
+      recordHistory(p, account, 'Conta bancária/PIX para repasses atualizada', pageStatusOf(p), pageStatusOf(p));
+      return { pageId: p.id, payoutAccount: p.store.payoutAccount };
     }
 
     case 'page_chat': {

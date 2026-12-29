@@ -1842,11 +1842,21 @@ export function paymentsAdminView({ baseDir, state, actor, env = process.env }) 
   `).all();
   const beneficiaries = benRows.map(b => {
     const bal = beneficiaryBalance(db, b.beneficiary_id, b.module);
+    const sellerPage = (state.pages || []).find(p => p?.shopEnabled && p.store?.payoutAccount && (p.ownerId === b.beneficiary_id || p.id === b.beneficiary_id));
+    const pa = sellerPage?.store?.payoutAccount || null;
+    const parts = [];
+    if (pa) {
+      if (pa.pixKey) parts.push(`PIX (${String(pa.pixKeyType || 'chave').toUpperCase()}): ${pa.pixKey}`);
+      if (pa.bankName && pa.accountNumber) parts.push(`Banco ${pa.bankName} · Ag ${pa.agency || '-'} · Cc ${pa.accountNumber} (${pa.accountType || 'corrente'})`);
+      if (pa.holderName) parts.push(`Titular: ${pa.holderName}${pa.holderDocument ? ` · Doc: ${pa.holderDocument}` : ''}`);
+    }
     return {
       beneficiaryId: b.beneficiary_id,
       beneficiaryName: nameOf(b.beneficiary_id),
       module: b.module,
       moduleLabel: MODULE_LABELS[b.module] || b.module,
+      savedBankDetails: parts.join(' | '),
+      savedBankPageName: sellerPage?.name || '',
       ...bal
     };
   }).filter(b => b.confirmedNet > 0);
