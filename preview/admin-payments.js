@@ -330,10 +330,27 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
     body.append(card, histCard);
   }
 
-  // 11. REPASSES MANUAIS (4-OLHOS)
+  // 11. REPASSES MANUAIS (4-OLHOS) + CICLO DIA 1º E DIA 15
   else if (subTab === 'repasses') {
     const benCard = el('section', undefined, 'adm-card');
-    benCard.append(el('h3', 'Saldos disponíveis para repasse por beneficiário'), el('p', 'Separação 4-olhos obrigatória (§10): quem solicita um repasse não pode aprová-lo sozinho. Nunca repassa acima do saldo conciliado.', 'adm-muted'));
+    const repHead = el('div', undefined, 'pay-card-head');
+    repHead.append(
+      el('h3', 'Saldos disponíveis para repasse por beneficiário'),
+      pay.payoutCycle ? pill(`${pay.payoutCycle.label} · Próximo: ${pay.payoutCycle.nextDateBr}`, 'is-info') : ''
+    );
+    if (pay.perms.payoutRequest && pay.beneficiaries.some(b => b.available > 0 && b.savedBankDetails)) {
+      repHead.append(btn('📅 Gerar lote de repasses (Dia 1º / Dia 15)', async () => {
+        const res = await promptModal({
+          el, btn,
+          title: 'Gerar lote de repasses do ciclo (Dia 1º / Dia 15)',
+          help: 'Cria solicitações de repasse para todos os vendedores com saldo liberado e conta PIX/bancária cadastrada na Página de Vendas. Mantém a aprovação 4-olhos obrigatória.',
+          fields: [{ name: 'justification', label: 'Observação do lote', value: `Lote de repasse · ${pay.payoutCycle?.nextDateBr || 'ciclo quinzenal'}` }],
+          confirmLabel: 'Gerar lote agora'
+        });
+        if (res) act({ action: 'admin_payment_payout_batch', justification: res.justification }, 'Lote de repasses criado para aprovação 4-olhos.');
+      }, 'is-primary'));
+    }
+    benCard.append(repHead, el('p', 'Separação 4-olhos obrigatória (§10): quem solicita um repasse não pode aprová-lo sozinho. Nunca repassa acima do saldo conciliado. Split padrão Mercado: 10% Etnias / 90% Vendedor (editável em Comissões).', 'adm-muted'));
     if (!pay.beneficiaries.length) benCard.append(el('p', 'Nenhum beneficiário com valores confirmados a repassar no momento.', 'adm-empty'));
     else {
       benCard.append(table(
@@ -595,20 +612,30 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
     ig.append(fPpUsd.l, fPpEur.l, fPpBrl.l, fStripe.l, fWise.l, fSwift.l, fIban.l, fIntlBank.l);
     const fIntlInst = mkField('Instruções internacionais (PT / EN)', 'intlInstructions', pay.settings.intl_instructions || '', 'textarea');
 
+    const cardHeading = el('h4', 'Cartão de Crédito e Débito (Link de pagamento + comprovante) & Ciclo de Repasses', 'adm-subhead');
+    const cg = el('div', undefined, 'org-form-grid');
+    const fCardCredit = mkField('Link de pagamento — Cartão de Crédito', 'cardCreditUrl', pay.settings.card_credit_url || '', 'url', 'https://...');
+    const fCardDebit = mkField('Link de pagamento — Cartão de Débito', 'cardDebitUrl', pay.settings.card_debit_url || '', 'url', 'https://...');
+    const fPayoutDays = mkField('Dias oficiais de repasse no mês (ex.: 1,15)', 'payoutCycleDays', pay.settings.payout_cycle_days || '1,15', 'text', '1,15');
+    cg.append(fCardCredit.l, fCardDebit.l, fPayoutDays.l);
+    const fCardInst = mkField('Instruções para Cartão de Crédito/Débito', 'cardInstructions', pay.settings.card_instructions || '', 'textarea');
+
     const fInst = mkField('Instruções exibidas ao pagador na tela de pagamento', 'displayInstructions', pay.settings.display_instructions || '', 'textarea');
 
-    let methods = { pix: true, transfer_manual: true, international: true };
+    let methods = { pix: true, transfer_manual: true, international: true, card: true };
     try { methods = { ...methods, ...JSON.parse(pay.settings.methods_enabled || '{}') }; } catch {}
     const mRow = el('div', undefined, 'org-flags');
     const ckPix = el('input'); ckPix.type = 'checkbox'; ckPix.checked = methods.pix !== false;
     const ckTr = el('input'); ckTr.type = 'checkbox'; ckTr.checked = methods.transfer_manual !== false;
+    const ckCard = el('input'); ckCard.type = 'checkbox'; ckCard.checked = methods.card !== false;
     const ckIntl = el('input'); ckIntl.type = 'checkbox'; ckIntl.checked = methods.international !== false;
     const lp1 = el('label', undefined, 'org-check'); lp1.append(ckPix, el('span', 'Pix central ativo'));
     const lp2 = el('label', undefined, 'org-check'); lp2.append(ckTr, el('span', 'Transferência bancária / Conta bancária ativa'));
+    const lpCard = el('label', undefined, 'org-check'); lpCard.append(ckCard, el('span', 'Cartão de Crédito e Débito ativo'));
     const lp3 = el('label', undefined, 'org-check'); lp3.append(ckIntl, el('span', 'Recebimento internacional ativo (PayPal USD/EUR/BRL)'));
-    mRow.append(lp1, lp2, lp3);
+    mRow.append(lp1, lp2, lpCard, lp3);
 
-    f.append(g, bankHeading, bg, intlHeading, ig, fIntlInst.l, fInst.l, mRow);
+    f.append(g, bankHeading, bg, cardHeading, cg, fCardInst.l, intlHeading, ig, fIntlInst.l, fInst.l, mRow);
     if (pay.perms.settings) {
       const saveBtn = el('button', 'Salvar configurações financeiras', 'adm-btn is-primary'); saveBtn.type = 'submit';
       f.onsubmit = e => {
@@ -626,6 +653,10 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
           bankAccount: fBankAccount.i.value.trim(),
           bankAccountType: fBankType.i.value.trim(),
           bankHolderName: fBankHolder.i.value.trim(),
+          cardCreditUrl: fCardCredit.i.value.trim(),
+          cardDebitUrl: fCardDebit.i.value.trim(),
+          cardInstructions: fCardInst.i.value.trim(),
+          payoutCycleDays: fPayoutDays.i.value.trim() || '1,15',
           intlPaypalUsdUrl: fPpUsd.i.value.trim(),
           intlPaypalEurUrl: fPpEur.i.value.trim(),
           intlPaypalBrlUrl: fPpBrl.i.value.trim(),
@@ -637,7 +668,7 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
           intlInstructions: fIntlInst.i.value.trim(),
           expirationHours: Number(fExp.i.value) || 48,
           displayInstructions: fInst.i.value.trim(),
-          methodsEnabled: { pix: ckPix.checked, transfer_manual: ckTr.checked, international: ckIntl.checked }
+          methodsEnabled: { pix: ckPix.checked, transfer_manual: ckTr.checked, card: ckCard.checked, international: ckIntl.checked }
         }, 'Configurações de Etnias Pagamentos salvas.');
       };
       f.append(saveBtn);

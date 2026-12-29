@@ -62,7 +62,11 @@ export const DEFAULT_SETTINGS = [
   { name: 'market_commission_bps', value: '1000', module: 'mercado', sensitive: 0 }, // 10,00%
   { name: 'coleta_commission_bps', value: '0', module: 'coleta', sensitive: 0 },
   { name: 'eventos_commission_bps', value: '0', module: 'eventos', sensitive: 0 },
-  { name: 'servicos_commission_bps', value: '0', module: 'servicos', sensitive: 0 }
+  { name: 'servicos_commission_bps', value: '0', module: 'servicos', sensitive: 0 },
+  { name: 'card_credit_url', value: '', module: 'geral', sensitive: 0 },
+  { name: 'card_debit_url', value: '', module: 'geral', sensitive: 0 },
+  { name: 'card_instructions', value: 'Pague com Cartão de Crédito ou Débito pelo link oficial da Etnias Tecnologia e anexe o comprovante abaixo para confirmação rápida no Painel Admin.', module: 'geral', sensitive: 0 },
+  { name: 'payout_cycle_days', value: '1,15', module: 'geral', sensitive: 0 }
 ];
 
 const dbCache = new Map();

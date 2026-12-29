@@ -742,8 +742,18 @@ body.is-page-open .middlecol{width:100%!important;max-width:100%!important;paddi
 .pg-payout-form input,.pg-payout-form select{width:100%;min-height:42px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--color-border-subtle);background:var(--color-bg,var(--color-surface));color:var(--color-text-primary);box-sizing:border-box}
 .pg-payout-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .pg-payout-grid[hidden]{display:none!important}
+.pg-payout-create{margin:8px 0;padding:12px;border:1.5px solid var(--color-border-subtle);border-radius:12px;display:flex;flex-direction:column;gap:8px}
+.pg-payout-create[hidden]{display:none!important}
+.pg-payout-create legend{font-size:13px;font-weight:700;padding:0 6px}
+.pay-wallet-card{padding:16px;border-radius:16px;border:1.5px solid var(--color-border-subtle);background:var(--color-surface);margin-bottom:16px;display:flex;flex-direction:column;gap:12px}
+.pay-wallet-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.pay-wallet-balance{display:block;font-size:26px;font-weight:800;color:#15803d;line-height:1.15}
+.pay-wallet-topup{display:grid;grid-template-columns:minmax(110px,150px) minmax(160px,1fr) auto;gap:8px;align-items:stretch}
+.pay-wallet-topup input,.pay-wallet-topup select{min-height:42px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--color-border-subtle);background:var(--color-bg,var(--color-surface));color:var(--color-text-primary);box-sizing:border-box}
+.pay-wallet-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pay-wallet-plan{padding:12px;border-radius:12px;border:1.5px solid var(--color-border-subtle);background:var(--color-bg,var(--color-surface));display:flex;flex-direction:column;gap:6px}
 @media (max-width:720px){
-  .pg-payout-grid{grid-template-columns:1fr}
+  .pg-payout-grid,.pay-wallet-topup,.pay-wallet-plans{grid-template-columns:1fr}
   body[data-preview-route=suggested-pages] main.content-container.container,
   body[data-preview-route=liked-pages] main.content-container.container,
   body.is-page-open main.content-container.container{padding:8px 10px 76px!important}

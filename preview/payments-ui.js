@@ -76,20 +76,44 @@ async function openCheckout(paymentOrId, { onUpdated } = {}) {
     dlg.append(summary);
 
     const canPay = ['pending', 'proof_submitted', 'under_review', 'rejected'].includes(payment.status);
-    if (canPay && (payment.pix || payment.bankTransfer || payment.international)) {
+    if (payment.module === 'mercado' && payment.split?.commissionBps > 0) {
+      summary.append(el('small', `Split automático: ${100 - payment.split.commissionPct}% Vendedor (${payment.split.netFormatted}) · ${payment.split.commissionPct}% Etnias (${payment.split.commissionFormatted})`, 'pay-muted'));
+    }
+    if (canPay && (payment.pix || payment.bankTransfer || payment.international || payment.card)) {
+      const isWalletTopup = payment.metadata?.kind === 'wallet_topup';
+      const hasWallet = !isWalletTopup && ['pending', 'rejected'].includes(payment.status);
       const hasPix = payment.pix?.enabled !== false && payment.pix?.configured;
       const hasBank = payment.bankTransfer?.enabled !== false && payment.bankTransfer?.configured;
+      const hasCard = payment.card?.enabled !== false && payment.card?.configured;
       const hasIntl = payment.international?.enabled !== false && payment.international?.configured;
-      const availTabs = [...(hasPix ? ['pix'] : []), ...(hasBank ? ['bank'] : []), ...(hasIntl ? ['intl'] : [])];
-      if (availTabs.length && !availTabs.includes(activeMethodTab)) activeMethodTab = availTabs[0];
+      const availTabs = [
+        ...(hasWallet ? ['wallet'] : []),
+        ...(hasPix ? ['pix'] : []),
+        ...(hasCard ? ['card'] : []),
+        ...(hasBank ? ['bank'] : []),
+        ...(hasIntl ? ['intl'] : [])
+      ];
+      if (availTabs.length && !availTabs.includes(activeMethodTab)) activeMethodTab = hasPix ? 'pix' : availTabs[0];
 
       if (availTabs.length > 1) {
         const tabs = el('div', undefined, 'pay-method-tabs');
+        if (hasWallet) {
+          const tWal = el('button', 'Carteira Etnias (Instantâneo)', 'pg-chip');
+          tWal.type = 'button'; tWal.setAttribute('aria-pressed', String(activeMethodTab === 'wallet'));
+          tWal.onclick = () => { activeMethodTab = 'wallet'; paint(); };
+          tabs.append(tWal);
+        }
         if (hasPix) {
           const tPix = el('button', 'PIX (CNPJ · QR Code)', 'pg-chip');
           tPix.type = 'button'; tPix.setAttribute('aria-pressed', String(activeMethodTab === 'pix'));
           tPix.onclick = () => { activeMethodTab = 'pix'; paint(); };
           tabs.append(tPix);
+        }
+        if (hasCard) {
+          const tCard = el('button', 'Cartão (Crédito / Débito)', 'pg-chip');
+          tCard.type = 'button'; tCard.setAttribute('aria-pressed', String(activeMethodTab === 'card'));
+          tCard.onclick = () => { activeMethodTab = 'card'; paint(); };
+          tabs.append(tCard);
         }
         if (hasBank) {
           const tBank = el('button', 'Conta Bancária (TED / Transferência)', 'pg-chip');
@@ -104,6 +128,57 @@ async function openCheckout(paymentOrId, { onUpdated } = {}) {
           tabs.append(tIntl);
         }
         dlg.append(tabs);
+      }
+
+      if (activeMethodTab === 'wallet' && hasWallet) {
+        const wBox = el('section', undefined, 'pay-pix-box');
+        const info = el('div', undefined, 'pay-pix-info');
+        info.append(
+          el('strong', 'Pagar instantaneamente com sua Carteira Etnias'),
+          el('p', `O valor de ${payment.amountFormatted} será debitado do seu saldo confirmado na Carteira Etnias com liberação imediata (sem precisar enviar comprovante).`, 'pay-muted')
+        );
+        const payWalBtn = el('button', `Confirmar pagamento de ${payment.amountFormatted} com Carteira`, 'opy-primary');
+        payWalBtn.type = 'button';
+        payWalBtn.onclick = async () => {
+          payWalBtn.disabled = true;
+          try {
+            const res = await payPost({ action: 'payment_pay_wallet', paymentId: payment.id });
+            payment = res.payment || payment;
+            if (window.OpyShared?.toast) window.OpyShared.toast('Pagamento confirmado com a Carteira Etnias!');
+            if (onUpdated) onUpdated(payment);
+            paint();
+          } catch (err) {
+            if (window.OpyShared?.showError) window.OpyShared.showError(err.message);
+            else alert(err.message);
+            payWalBtn.disabled = false;
+          }
+        };
+        info.append(payWalBtn);
+        wBox.append(info);
+        dlg.append(wBox);
+      }
+
+      if (activeMethodTab === 'card' && hasCard) {
+        const cBox = el('section', undefined, 'pay-pix-box');
+        const info = el('div', undefined, 'pay-pix-info');
+        info.append(
+          el('strong', 'Pagamento com Cartão de Crédito ou Débito'),
+          el('p', payment.card.instructions || 'Realize o pagamento pelo link oficial abaixo e anexe o comprovante para confirmação rápida no Painel Admin.', 'pay-muted')
+        );
+        const linksRow = el('div', undefined, 'pay-doar-acts');
+        if (payment.card.creditUrl) {
+          const a = el('a', '💳 Pagar com Cartão de Crédito ↗', 'opy-primary');
+          a.href = payment.card.creditUrl; a.target = '_blank'; a.rel = 'noopener noreferrer';
+          linksRow.append(a);
+        }
+        if (payment.card.debitUrl) {
+          const a = el('a', '💳 Pagar com Cartão de Débito ↗', 'preview-secondary');
+          a.href = payment.card.debitUrl; a.target = '_blank'; a.rel = 'noopener noreferrer';
+          linksRow.append(a);
+        }
+        info.append(linksRow);
+        cBox.append(info);
+        dlg.append(cBox);
       }
 
       if (activeMethodTab === 'pix') {
@@ -294,6 +369,91 @@ async function openCheckout(paymentOrId, { onUpdated } = {}) {
 function renderUserHistory(container, hist, { onReload } = {}) {
   container.replaceChildren();
   if (!hist) { container.append(el('p', 'Carregando seu histórico financeiro…', 'pf-empty')); return; }
+
+  // Carteira Etnias (saldo gerido pelo Painel Admin com confirmação de comprovante + compra instantânea de Planos e Produtos)
+  const w = hist.wallet || { balanceCents: 0, balanceFormatted: 'R$ 0,00', entries: [] };
+  const wCard = el('section', undefined, 'pay-wallet-card');
+  const wTop = el('div', undefined, 'pay-wallet-top');
+  const wBal = el('div');
+  wBal.append(
+    el('small', 'Carteira Etnias · Saldo disponível', 'pay-muted'),
+    el('strong', w.balanceFormatted || fmtBRL(w.balanceCents || 0), 'pay-wallet-balance')
+  );
+  wTop.append(wBal);
+  if (hist.payoutCycle) {
+    wTop.append(el('span', `Repasses: ${hist.payoutCycle.label} (próximo: ${hist.payoutCycle.nextDateBr})`, 'pay-badge is-info'));
+  }
+  wCard.append(wTop, el('p', 'Adicione saldo via PIX, Transferência ou Cartão e envie o comprovante. Assim que o Painel Admin confirmar o crédito, você pode assinar Planos do Etnias e comprar produtos nas Páginas de Vendas instantaneamente.', 'pay-muted'));
+
+  const topupForm = el('form', undefined, 'pay-wallet-topup');
+  const amtIn = el('input');
+  amtIn.type = 'number'; amtIn.min = '5'; amtIn.step = '0.01'; amtIn.value = '50.00'; amtIn.required = true;
+  amtIn.setAttribute('aria-label', 'Valor da recarga em reais');
+  const methSel = el('select');
+  [['pix', 'PIX (QR Code)'], ['transfer_manual', 'Conta Bancária (TED)'], ['card_credit', 'Cartão de Crédito'], ['card_debit', 'Cartão de Débito']].forEach(([v, t]) => methSel.append(new Option(t, v)));
+  const addBtn = el('button', '+ Adicionar saldo na Carteira', 'opy-primary');
+  addBtn.type = 'submit';
+  topupForm.append(amtIn, methSel, addBtn);
+  topupForm.onsubmit = async e => {
+    e.preventDefault();
+    const val = Number(String(amtIn.value || '').replace(',', '.'));
+    if (!Number.isFinite(val) || val < 5) {
+      if (window.OpyShared?.showError) window.OpyShared.showError('Informe um valor mínimo de R$ 5,00.');
+      return;
+    }
+    addBtn.disabled = true;
+    try {
+      const res = await payPost({ action: 'wallet_topup_create', amountCents: Math.round(val * 100), paymentMethod: methSel.value });
+      if (res?.payment) openCheckout(res.payment, { onUpdated: onReload });
+    } catch (err) {
+      if (window.OpyShared?.showError) window.OpyShared.showError(err.message);
+      else alert(err.message);
+    } finally { addBtn.disabled = false; }
+  };
+  wCard.append(topupForm);
+
+  // Planos prontos compráveis diretamente pela Carteira Etnias
+  const plansBox = el('div', undefined, 'pay-wallet-plans');
+  const QUICK_PLANS = [
+    { id: 'star', nome: 'Star', preco: 1990, desc: 'Mensal · Destaque no Etnias' },
+    { id: 'hot', nome: 'Hot', preco: 3990, desc: 'Mensal · 5 impulsos simultâneos' },
+    { id: 'ultima', nome: 'Ultima', preco: 9990, desc: 'Mensal · 20 impulsos simultâneos' },
+    { id: 'vip', nome: 'VIP', preco: 29990, desc: 'Vitalício · 40 impulsos simultâneos' }
+  ];
+  for (const pl of QUICK_PLANS) {
+    const pItem = el('div', undefined, 'pay-wallet-plan');
+    pItem.append(el('strong', `${pl.nome} · ${fmtBRL(pl.preco)}`), el('small', pl.desc, 'pay-muted'));
+    const buyBtn = el('button', 'Assinar com Carteira', 'preview-secondary');
+    buyBtn.type = 'button';
+    buyBtn.onclick = async () => {
+      buyBtn.disabled = true;
+      try {
+        await payPost({ action: 'plan_buy_wallet', planId: pl.id });
+        if (window.OpyShared?.toast) window.OpyShared.toast(`Plano ${pl.nome} ativado instantaneamente pela Carteira Etnias!`);
+        if (onReload) onReload();
+      } catch (err) {
+        if (window.OpyShared?.showError) window.OpyShared.showError(err.message);
+        else alert(err.message);
+        buyBtn.disabled = false;
+      }
+    };
+    pItem.append(buyBtn);
+    plansBox.append(pItem);
+  }
+  wCard.append(el('h4', 'Assinar Planos com saldo da Carteira (ativação imediata)'), plansBox);
+
+  if (w.entries?.length) {
+    const wUl = el('ul', undefined, 'pay-history-list');
+    for (const mv of w.entries.slice(0, 10)) {
+      const li = el('li', undefined, 'pay-history-item');
+      const left = el('div');
+      left.append(el('strong', mv.description), el('small', fmtDate(mv.at), 'pay-muted'));
+      li.append(left, el('span', `${mv.type === 'credit' ? '+' : '-'}${mv.amountFormatted || fmtBRL(mv.amountCents)}`, `pay-badge ${mv.type === 'credit' ? 'is-ok' : 'is-warn'}`));
+      wUl.append(li);
+    }
+    wCard.append(el('h4', 'Movimentações da Carteira'), wUl);
+  }
+  container.append(wCard);
 
   const kpis = el('div', undefined, 'pay-user-kpis');
   const k = (lbl, val) => { const c = el('div', undefined, 'pay-user-kpi'); c.append(el('small', lbl), el('strong', val)); return c; };
