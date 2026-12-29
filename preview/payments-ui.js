@@ -17,6 +17,7 @@ async function payFetch(url, body) {
   if (!res.ok) throw new Error(json.error || 'Não foi possível concluir a operação.');
   return json;
 }
+const payPost = body => payFetch('/api/community', body);
 
 function statusBadge(st, label) {
   const cls = st === 'confirmed' || st === 'paid' ? 'is-ok'
@@ -404,6 +405,7 @@ function renderUserHistory(container, hist, { onReload } = {}) {
     addBtn.disabled = true;
     try {
       const res = await payPost({ action: 'wallet_topup_create', amountCents: Math.round(val * 100), paymentMethod: methSel.value });
+      if (onReload) onReload();
       if (res?.payment) openCheckout(res.payment, { onUpdated: onReload });
     } catch (err) {
       if (window.OpyShared?.showError) window.OpyShared.showError(err.message);
