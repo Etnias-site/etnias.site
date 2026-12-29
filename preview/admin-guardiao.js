@@ -807,7 +807,7 @@
         recent.append(ul);
         invCard.append(recent);
       }
-      wrap.append(invCard);
+      box.append(invCard);
 
       const formCard = el('section', undefined, 'adm-card');
       const fHead = el('div', undefined, 'adm-card-head');
