@@ -731,7 +731,19 @@ body.is-page-open .middlecol{width:100%!important;max-width:100%!important;paddi
 .pg-page .pg-visual-tabs{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:6px!important;padding:6px!important;margin:0 0 14px!important;border-radius:11px!important;background:var(--color-surface);border:1px solid var(--color-border-subtle);width:100%;box-sizing:border-box;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .pg-page .pg-visual-tabs::-webkit-scrollbar{display:none}
 .pg-page .pg-vtab{flex:1 0 auto!important;width:auto!important;height:34px!important;min-height:34px!important;padding:0 14px!important;border-radius:8px!important;font-size:12.5px!important;font-weight:700!important;white-space:nowrap!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;margin:0!important}
+.pg-payout-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.pg-payout-head h2{margin:0!important}
+.pg-payout-badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.pg-payout-badge.is-ok{background:#dcfce7;color:#166534}
+.pg-payout-badge.is-warn{background:#fef3c7;color:#92400e}
+.pg-payout-meta{margin:6px 0 12px!important;padding:9px 12px;border-radius:10px;background:var(--color-bg,rgba(0,0,0,.04));border:1px solid var(--color-border-subtle);font-size:13px;font-weight:600}
+.pg-payout-form{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+.pg-payout-form label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pg-payout-form input,.pg-payout-form select{width:100%;min-height:42px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--color-border-subtle);background:var(--color-bg,var(--color-surface));color:var(--color-text-primary);box-sizing:border-box}
+.pg-payout-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pg-payout-grid[hidden]{display:none!important}
 @media (max-width:720px){
+  .pg-payout-grid{grid-template-columns:1fr}
   body[data-preview-route=suggested-pages] main.content-container.container,
   body[data-preview-route=liked-pages] main.content-container.container,
   body.is-page-open main.content-container.container{padding:8px 10px 76px!important}
