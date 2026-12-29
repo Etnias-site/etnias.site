@@ -1,6 +1,6 @@
 // Saberes de ponta a ponta: membro vê o estado vazio; a equipe cria uma trilha com duas aulas; o membro começa,
 // conclui a primeira aula, vê o progresso e "Continuar de onde parei", em tela de celular (390px) sem rolagem lateral.
-// Uso: servidor com OPY_ADMIN_USERNAMES=equipeteste; OPY_PREVIEW_URL=http://127.0.0.1:PORTA CHROME_PATH=... node saberes-browser.cjs
+// Uso: crie antes a conta equipeteste (senha Test-only-2026); servidor com OPY_ADMIN_USERNAMES=equipeteste; OPY_PREVIEW_URL=http://127.0.0.1:PORTA CHROME_PATH=... node saberes-browser.cjs
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const base = process.env.OPY_PREVIEW_URL || 'http://127.0.0.1:8191';

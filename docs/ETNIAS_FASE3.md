@@ -23,8 +23,8 @@ clique fora fecha, o foco volta ao botão. Ctrl/⌘+clique ou botão do meio abr
 
 ## Trocar o @ (Configurações → Seu @)
 Formato (letras/números/ponto/sublinhado, 3 a 24), lista de @ reservados, checagem em tempo real (40 consultas/min por pessoa),
-**1 troca a cada 15 dias**, histórico, e o @ antigo fica **reservado por 90 dias** (ninguém mais registra). O @ da administração
-(`OPY_ADMIN_USERNAMES`) pode ser registrado mesmo estando na lista de reservados.
+**1 troca a cada 15 dias**, histórico, e o @ antigo fica **reservado por 90 dias** (ninguém mais registra). Os @ da administração
+(`OPY_ADMIN_USERNAMES`) são sempre reservados: a conta tem de existir antes de o @ dela entrar na lista.
 
 ## Localização (opcional, com consentimento)
 Só quando a pessoa toca em "Usar minha localização" (Configurações ou aba Local da publicação). O navegador pede permissão

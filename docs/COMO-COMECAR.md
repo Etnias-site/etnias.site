@@ -25,7 +25,7 @@ node scripts/dev-opy.mjs                                                        
 - O segredo de sessão local é criado sozinho. Não use nenhuma senha de produção aqui.
 - Mexeu em `preview/page.php`, `preview/*.js` ou `preview/*.css`? Rode o export de novo e recarregue a página.
 - Mexeu em `preview/server/*.mjs`? Pare (Ctrl+C) e suba o `dev-opy.mjs` de novo.
-- Para ser administrador local: `OPY_ADMIN_USERNAMES=seu_usuario node scripts/dev-opy.mjs`.
+- Para ser administrador local: crie a sua conta, pare o servidor e suba-o com `OPY_ADMIN_USERNAMES=seu_usuario node scripts/dev-opy.mjs`. Um @ que já está na lista não se cadastra.
 
 ## 3. Onde fica cada coisa
 

@@ -17,7 +17,8 @@ import {
 } from '../../preview/server/realtime/channels.mjs';
 import { PusherBroadcaster } from '../../preview/server/realtime/pusher-provider.mjs';
 import { createEventEnvelope, validateEventEnvelope } from '../../preview/server/realtime/events.mjs';
-import { startServer } from './helpers-server.mjs';
+import { initialState } from '../../preview/server/store.mjs';
+import { startServer, seedComConta } from './helpers-server.mjs';
 
 const A = '10000000-0000-4000-8000-000000000001';
 const B = '20000000-0000-4000-8000-000000000002';
@@ -154,11 +155,12 @@ test('HTTP /api/broadcasting/auth, realtime_config, Bearer auth, CSRF e /docs/re
       PUSHER_APP_SECRET: PUSHER_SECRET,
       PUSHER_APP_CLUSTER: 'sa1',
       OPY_ADMIN_USERNAMES: 'adminuser'
-    }
+    },
+    seed: seedComConta(initialState(), 'adminuser', 'Password123!')
   });
   try {
-    // Cadastro de dois usuários (um admin, um comum)
-    const regAdmin = await srv.api({ action: 'register', name: 'Admin Opy', username: 'adminuser', googleKey: 'admin@example.com', password: 'Password123!', acceptTerms: true });
+    // Dois usuários: um admin, que já existe, e um comum
+    const regAdmin = await srv.api({ action: 'login', username: 'adminuser', password: 'Password123!' });
     assert.equal(regAdmin.status, 200);
     const adminCookie = regAdmin.cookie;
     const adminId = regAdmin.data.me.id;

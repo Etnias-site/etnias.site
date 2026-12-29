@@ -74,17 +74,15 @@ test('admin: decidido pelo ID (OPY_ADMIN_IDS), nunca pelo @', () => {
   assert.equal(roleOf(null, env), '');
 });
 
-test('@ reservado: bloqueado no cadastro comum; a equipa do servidor pode usá-lo (main, 7006d08a)', () => {
+test('@ reservado: bloqueado no cadastro comum, esteja ou não na lista da administração', () => {
   const prev = process.env.OPY_ADMIN_USERNAMES;
   process.env.OPY_ADMIN_USERNAMES = 'admin,suporte';
   try {
     const state = { accounts: [] };
-    // UTAC 038.1a: extras.mjs fica byte-a-byte igual à main (`&& !staff.includes(username)`) —
-    // por isso a equipa listada em OPY_ADMIN_USERNAMES pode registar o @ reservado; o resto, não.
-    assert.equal(usernameCheck(state, null, 'suporte').ok, true, 'staff do servidor pode usar o @ reservado');
+    assert.equal(usernameCheck(state, null, 'suporte').ok, false, 'estar em OPY_ADMIN_USERNAMES não liberta o @');
     assert.equal(usernameCheck(state, null, 'ana_nova').ok, true);
     delete process.env.OPY_ADMIN_USERNAMES;
-    assert.equal(usernameCheck(state, null, 'admin').ok, false, 'fora da equipa, @ reservado é recusado');
+    assert.equal(usernameCheck(state, null, 'admin').ok, false, 'fora da lista, o @ reservado também é recusado');
   } finally { if (prev === undefined) delete process.env.OPY_ADMIN_USERNAMES; else process.env.OPY_ADMIN_USERNAMES = prev; }
 });
 

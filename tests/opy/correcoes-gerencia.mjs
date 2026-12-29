@@ -26,7 +26,6 @@ registerHooks({
   }
 });
 process.env.OPY_SESSION_SECRET = 'integration-test-secret-isolated-2026-only';
-process.env.OPY_ADMIN_USERNAMES = 'gestao.teste';
 const { default: handler } = await import('../../preview/server/community.mjs');
 const host = '127.0.0.1:8199';
 async function api(body, cookie = '') {
@@ -38,6 +37,7 @@ async function api(body, cookie = '') {
 const get = async (query, cookie) => { const response = { statusCode: 200, setHeader() {}, end(v) { this.output = v; } }; await handler({ method: 'GET', url: '/api/community?' + query, headers: { cookie, host } }, response); return JSON.parse(response.output); };
 const profile = name => ({ acceptTerms: true, action: 'register', username: name, name, password: 'Test-only-2026', googleKey: name + '@example.com', phone: '11912345678' });
 const ana = await api(profile('ana.tupi')), bia = await api(profile('bia_guarani')), adm = await api(profile('gestao.teste'));
+process.env.OPY_ADMIN_USERNAMES = 'gestao.teste'; // depois do cadastro: um @ da lista não se cadastra
 const post = (await api({ action: 'publish', text: 'post da ana', audience: 'public' }, ana.cookie)).data.posts.find(p => p.text === 'post da ana');
 await api({ action: 'react', postId: post.id, reaction: 'like' }, bia.cookie);
 await api({ action: 'comment', postId: post.id, text: 'comentário da bia' }, bia.cookie);
@@ -61,8 +61,8 @@ assert.equal((await api({ action: 'delete', postId: post.id, reason: 'teste' }, 
 assert.ok(!state.posts.some(p => p.id === post.id));
 assert.ok(state.adminLog.some(e => e.action === 'Publicação excluída pela moderação' && e.reason === 'teste'));
 
-// Segurança: o @ da administração, depois de usado, não pode ser registrado por outra pessoa.
-assert.ok(state.staffUsernamesUsed.includes('gestao.teste'));
+// Segurança: o @ da administração não pode ser registrado por outra pessoa, mesmo sem marca de já usado.
+assert.ok(!state.staffUsernamesUsed?.includes('gestao.teste'));
 const usurper = await api({ ...profile('gestao.teste'), googleKey: 'outra@example.com' });
 assert.equal(usurper.status, 409);
 state.accounts = state.accounts.filter(a => a.username !== 'gestao.teste'); // conta de gestão excluída: o @ fica livre no banco
