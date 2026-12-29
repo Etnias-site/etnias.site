@@ -7,14 +7,16 @@ import { readFileSync, existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createPayment } from './payments.mjs';
 import { localDataDir } from './store.mjs';
+import { debitWallet, walletView } from './wallet.mjs';
 
 const here = new URL('.', import.meta.url);
 export const catalog = JSON.parse(readFileSync(new URL('planos.json', here), 'utf8'));
 const legacyFile = new URL('legado-planos.json', here);
 const legacyPlans = existsSync(legacyFile) ? new Map(JSON.parse(readFileSync(legacyFile, 'utf8')).assinantes.map(a => [a.legacyId, a])) : new Map();
 const DAY = 864e5;
-const PERIOD_DAYS = { mes: 30, ano: 365 };
-export const planActions = ['plan_request', 'plan_request_cancel', 'plan_redeem_points', 'verification_request', 'verification_cancel'];
+const PERIOD_DAYS = { semana: 7, mes: 30, ano: 365 };
+const DEFAULT_BRL_PRICES = { star: 19.9, hot: 39.9, ultima: 99.9, vip: 299.9 };
+export const planActions = ['plan_request', 'plan_buy_wallet', 'plan_request_cancel', 'plan_redeem_points', 'verification_request', 'verification_cancel'];
 
 function fail(status, message) { throw Object.assign(new Error(message), { status }); }
 const planById = id => catalog.planos.find(p => p.id === id);
@@ -38,11 +40,24 @@ export const planBadge = account => { const p = planOf(account); return p.ativo 
 
 export function plansView(state, account, env = process.env, now = Date.now()) {
   const mine = r => r.userId === account.id;
+  const cfg = effectivePlansConfig(state, env);
+  const effPlans = effectivePlans(state).filter(p => p.ativo);
+  const open = plansOpen(env) || cfg.aberto;
   return {
     current: planOf(account, now),
-    contratacaoAberta: plansOpen(env),
+    contratacaoAberta: open,
     pagamentoTeste: testPayments(env),
-    planos: catalog.planos.map(p => ({ id: p.id, nome: p.nome, cor: p.cor, periodo: p.periodo, impulsosPublicacoes: p.impulsosPublicacoes, ...(plansOpen(env) ? { preco: p.precoLegado, moeda: catalog.moedaLegado } : {}) })),
+    carteira: walletView(state, account.id),
+    planos: effPlans.map(p => ({
+      id: p.id,
+      nome: p.nome,
+      cor: p.cor,
+      icone: p.icone,
+      periodo: p.periodo,
+      impulsosPublicacoes: p.impulsosPublicacoes,
+      precoBrl: p.preco,
+      ...(open ? { preco: p.preco, moeda: cfg.moeda || 'BRL' } : {})
+    })),
     beneficios: catalog.beneficiosNa2,
     pedidos: (state.planRequests || []).filter(mine).sort((a, b) => b.createdAt - a.createdAt).slice(0, 20).map(r => ({ id: r.id, planId: r.planId, nome: planById(r.planId)?.nome || r.planId, status: r.status, createdAt: r.createdAt, decidedAt: r.decidedAt || 0, note: r.note || '', teste: !!r.test })),
     gamificacao: userGamificationView(state, account, true, now),
@@ -57,13 +72,14 @@ export function plansView(state, account, env = process.env, now = Date.now()) {
 export function planAction(state, account, body, env = process.env, now = Date.now()) {
   switch (body.action) {
     case 'plan_request': {
-      if (!plansOpen(env)) fail(409, 'A contratação de planos ainda não está aberta. Os valores e a forma de pagamento estão em definição.');
-      const plan = planById(body.planId); if (!plan) fail(400, 'Escolha um plano.');
+      const cfg = effectivePlansConfig(state, env);
+      if (!plansOpen(env) && !cfg.aberto) fail(409, 'A contratação de planos ainda não está aberta. Os valores e a forma de pagamento estão em definição.');
+      const plan = effectivePlans(state).find(p => p.id === body.planId && p.ativo); if (!plan) fail(400, 'Escolha um plano.');
       state.planRequests ||= [];
       if (state.planRequests.some(r => r.userId === account.id && r.status === 'aguardando_pagamento')) fail(409, 'Você já tem um pedido de plano aguardando pagamento.');
       const current = planOf(account, now); if (current.ativo && current.id === plan.id) fail(409, 'Este já é o seu plano.');
       const reqId = randomUUID();
-      const priceCents = Math.max(100, Math.round((Number(plan.precoLegado) || 19.9) * 100));
+      const priceCents = Math.max(100, Math.round((Number(plan.preco) || 19.9) * 100));
       let centralPay = null;
       try {
         centralPay = createPayment({
@@ -93,6 +109,44 @@ export function planAction(state, account, body, env = process.env, now = Date.n
         test: testPayments(env)
       });
       return { payment: centralPay };
+    }
+    case 'plan_buy_wallet': {
+      const plan = effectivePlans(state).find(p => p.id === body.planId && p.ativo);
+      if (!plan) fail(400, 'Escolha um plano válido.');
+      const current = planOf(account, now);
+      if (current.ativo && current.id === plan.id) fail(409, 'Este já é o seu plano ativo.');
+      const priceCents = Math.max(100, Math.round((Number(plan.preco) || 19.9) * 100));
+      const reqId = randomUUID();
+      debitWallet(state, account.id, priceCents, {
+        description: `Assinatura Plano ${plan.nome} (${plan.periodo === 'vitalicio' ? 'vitalício' : plan.periodo})`,
+        refType: 'plano',
+        refId: reqId,
+        byId: account.id,
+        byName: account.name || '',
+        now
+      });
+      account.plan = {
+        id: plan.id,
+        since: now,
+        until: untilOf(plan, now),
+        source: 'carteira',
+        requestId: reqId
+      };
+      state.planRequests ||= [];
+      state.planRequests.push({
+        id: reqId,
+        userId: account.id,
+        planId: plan.id,
+        periodDays: PERIOD_DAYS[plan.periodo] || 30,
+        lifetime: plan.periodo === 'vitalicio',
+        amountCents: priceCents,
+        source: 'carteira',
+        status: 'ativo',
+        createdAt: now,
+        decidedAt: now,
+        note: 'Ativado instantaneamente com saldo da Carteira Etnias'
+      });
+      return { plan: planOf(account, now), wallet: walletView(state, account.id) };
     }
     case 'plan_request_cancel': {
       const r = (state.planRequests || []).find(x => x.id === body.requestId && x.userId === account.id);
@@ -319,7 +373,7 @@ export function effectivePlans(state) {
       nome: String(ov.nome || p.nome),
       cor: /^#[0-9a-fA-F]{6}$/.test(ov.cor || '') ? ov.cor : p.cor,
       icone: String(ov.icone || DEFAULT_ICONS[p.id] || '✨'),
-      preco: Number.isFinite(Number(ov.preco)) ? Number(ov.preco) : Number(p.precoLegado || 0),
+      preco: Number.isFinite(Number(ov.preco)) ? Number(ov.preco) : Number(DEFAULT_BRL_PRICES[p.id] ?? p.precoLegado ?? 0),
       periodo: ['semana', 'mes', 'ano', 'vitalicio'].includes(ov.periodo) ? ov.periodo : p.periodo,
       impulsosPublicacoes: Number.isFinite(Number(ov.impulsosPublicacoes)) ? Math.max(0, Math.floor(Number(ov.impulsosPublicacoes))) : (p.impulsosPublicacoes || 0),
       impulsosPaginas: Number.isFinite(Number(ov.impulsosPaginas)) ? Math.max(0, Math.floor(Number(ov.impulsosPaginas))) : (p.impulsosPaginas || 0),

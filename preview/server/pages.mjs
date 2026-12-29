@@ -3,6 +3,7 @@
 // com fluxo oficial de aprovação, identidade completa, controles de participação,
 // agenda integrada a Eventos, modo Loja integrado ao Mercado e estatísticas reais.
 import { randomUUID } from 'node:crypto';
+import { nextPayoutCycleInfo } from './wallet.mjs';
 import { activeTeamEntry, effectiveLevel } from './rbac.mjs';
 import { ensureOpyPagesConfig, activeCategoriesOf, pageStatusOf, isPagePublic, PAGE_STATUS_LABELS, pushPageNotice } from './opy-pages-admin.mjs';
 import { COMMERCIAL_STATUS_LABELS, DOC_TYPES, ORDER_STATUS_LABELS, RESPONSIBLE_TYPES, isStoreCommerciallyApproved, storeStatusOf, cleanupStoreDataOfPage } from './market-admin.mjs';
@@ -276,6 +277,7 @@ export function pageView(state, me, id) {
       shippingAddresses: storeShippingAddresses,
       responsible: page.store?.responsible || {},
       payoutAccount: page.store?.payoutAccount || null,
+      payoutCycle: nextPayoutCycleInfo(now, '1,15'),
       documents: (page.store?.documents || []).map(d => ({ id: d.id, docType: d.docType, label: d.label, name: d.name, status: d.status, notes: d.notes || '', uploadedAt: d.uploadedAt, url: `/api/media?id=${d.mediaId}` })),
       history: (page.store?.history || []).slice().reverse(),
       analytics: page.store?.analytics || { pageViews: 0, productViews: 0, checkouts: 0, purchases: 0, revenueCents: 0, recentEvents: [] }
@@ -319,6 +321,8 @@ export function pageView(state, me, id) {
     chatEnabled: page.chatEnabled !== false,
     chatKey: page.chatEnabled !== false && pageChatGroup(state, page.id) ? `group:${pageChatGroup(state, page.id).id}` : '',
     visibility: page.visibility || 'public',
+    pageType: ['pessoal', 'divulgacao', 'vendas'].includes(page.pageType) ? page.pageType : (page.shopEnabled ? 'vendas' : 'divulgacao'),
+    pageTypeLabel: (page.pageType === 'pessoal' ? 'Página Pessoal' : (page.pageType === 'vendas' || page.shopEnabled) ? 'Página de Vendas' : 'Página de Divulgação'),
     shopEnabled: !!page.shopEnabled,
     store: storeInfo,
     ...(staff && page.shopEnabled ? {
@@ -435,6 +439,43 @@ export function pageAction(state, account, body, upload) {
       const canAutoApprove = !cfg.settings.requireApproval || (cfg.settings.autoApproveAdmins && isPlatformAdmin(state, account) && body.publishDirect !== false);
       const initialStatus = asDraft ? 'rascunho' : (canAutoApprove ? 'aprovada' : 'aguardando_aprovacao');
 
+      const pageType = ['pessoal', 'divulgacao', 'vendas'].includes(body.pageType)
+        ? body.pageType
+        : (body.shopEnabled ? 'vendas' : 'divulgacao');
+      const wantsShop = (pageType === 'vendas' || !!body.shopEnabled) && cfg.settings.allowShopDefault !== false;
+      let initialPayoutAccount = null;
+      if (wantsShop && body.payoutAccount && typeof body.payoutAccount === 'object') {
+        const pa = body.payoutAccount;
+        const hName = clean(pa.holderName, 120, false);
+        const hDoc = String(pa.holderDocument || '').replace(/\D/g, '');
+        const pKey = clean(pa.pixKey, 140, false);
+        const bName = clean(pa.bankName, 80, false);
+        const ag = clean(pa.agency, 20, false);
+        const acNum = clean(pa.accountNumber, 30, false);
+        if (hName || hDoc || pKey || acNum) {
+          if (hName.length < 3) fail(400, 'Informe o nome completo ou razão social do titular da conta de repasse.');
+          if (hDoc.length !== 11 && hDoc.length !== 14) fail(400, 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para o titular.');
+          const m = ['pix', 'bank', 'both'].includes(pa.method) ? pa.method : (pKey && acNum ? 'both' : acNum ? 'bank' : 'pix');
+          if ((m === 'pix' || m === 'both') && !pKey) fail(400, 'Informe a chave PIX para receber repasses.');
+          if ((m === 'bank' || m === 'both') && (!bName || !ag || !acNum)) fail(400, 'Informe banco, agência e conta para receber repasses.');
+          initialPayoutAccount = {
+            method: m,
+            holderName: hName,
+            holderDocument: hDoc,
+            pixKeyType: ['cpf', 'cnpj', 'email', 'phone', 'random'].includes(pa.pixKeyType) ? pa.pixKeyType : 'cpf',
+            pixKey: pKey,
+            bankName: bName,
+            agency: ag,
+            accountNumber: acNum,
+            accountType: ['corrente', 'poupanca', 'pagamento'].includes(pa.accountType) ? pa.accountType : 'corrente',
+            notes: clean(pa.notes, 240, false),
+            updatedAt: now,
+            updatedBy: account.id,
+            updatedByName: account.name || ''
+          };
+        }
+      }
+
       const page = {
         id: randomUUID(),
         name,
@@ -463,7 +504,9 @@ export function pageAction(state, account, body, upload) {
         allowVisitorPosts: !!cfg.settings.allowVisitorPostsDefault,
         chatEnabled: body.chatEnabled !== false,
         visibility: 'public',
-        shopEnabled: !!body.shopEnabled && cfg.settings.allowShopDefault !== false,
+        pageType,
+        shopEnabled: wantsShop,
+        ...(initialPayoutAccount ? { store: { payoutAccount: initialPayoutAccount } } : {}),
         createdAt: now,
         submittedAt: asDraft ? 0 : now,
         ...(initialStatus === 'aprovada' ? { approvedAt: now, approvedBy: canAutoApprove && !cfg.settings.requireApproval ? 'Automática' : account.name } : {}),

@@ -762,7 +762,8 @@ function manageSection(pg) {
     );
     payBox.append(
       payHead,
-      make('p', 'Cadastre sua chave PIX e/ou conta bancária para que o Etnias realize os repasses das compras feitas nesta loja. Esses dados ficam privados e visíveis apenas para quem administra esta página e o financeiro do Etnias.', 'set-desc')
+      make('p', 'Cadastre sua chave PIX e/ou conta bancária para que o Etnias realize os repasses das compras feitas nesta loja. Esses dados ficam privados e visíveis apenas para quem administra esta página e o financeiro do Etnias.', 'set-desc'),
+      make('p', `📅 Ciclo oficial de repasses: ${pg.store?.payoutCycle?.label || 'Todo dia 1º e dia 15 do mês'}${pg.store?.payoutCycle?.nextDateBr ? ` · Próximo repasse: ${pg.store.payoutCycle.nextDateBr}` : ''} · Split padrão: 90% Loja / 10% Etnias.`, 'pg-payout-meta')
     );
     if (pa?.updatedAt) {
       const summary = [
@@ -944,11 +945,40 @@ function openForm(pg, meta) {
   f.category.addEventListener('input', syncThemes);
   syncThemes();
 
-  const shopRow = make('label', undefined, 'pg-check-row');
-  const shopCb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: !!pg?.shopEnabled });
-  shopRow.append(shopCb, make('span', 'Habilitar modo Loja (divulgar produtos integrados ao Mercado)'));
+  const typeWrap = make('label');
+  typeWrap.append(make('span', 'Tipo de página *', 'pg-label'));
+  const typeSel = document.createElement('select');
+  typeSel.name = 'pageType';
+  [
+    ['pessoal', 'Página Pessoal — portfólio, posts, agenda e bate-papo'],
+    ['divulgacao', 'Página de Divulgação — eventos, vagas, coletas e alcance'],
+    ['vendas', 'Página de Vendas (Loja) — vender produtos com repasse dia 1º e 15']
+  ].forEach(([v, t]) => typeSel.append(new Option(t, v)));
+  typeSel.value = pg?.pageType || (pg?.shopEnabled ? 'vendas' : 'divulgacao');
+  typeWrap.append(typeSel);
+
+  const payoutInitBox = make('fieldset', undefined, 'pg-payout-create');
+  payoutInitBox.append(
+    make('legend', 'Conta para receber repasses do Etnias (PIX / Banco)'),
+    make('p', 'Repasses das vendas realizados todo dia 1º e dia 15 do mês. Você também pode alterar depois em Gerenciar.', 'set-desc')
+  );
+  const [piHolderLab, piHolder] = input('Titular da conta (nome ou razão social)', 'payoutHolderName', { max: 120, placeholder: 'Nome completo ou razão social' });
+  const [piDocLab, piDoc] = input('CPF ou CNPJ do titular', 'payoutHolderDocument', { max: 24, placeholder: 'Somente números ou com pontuação' });
+  const piTypeLab = make('label');
+  piTypeLab.append(make('span', 'Tipo de chave PIX', 'pg-label'));
+  const piTypeSel = document.createElement('select');
+  [['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['email', 'E-mail'], ['phone', 'Celular'], ['random', 'Chave aleatória']].forEach(([v, t]) => piTypeSel.append(new Option(t, v)));
+  piTypeLab.append(piTypeSel);
+  const [piKeyLab, piKey] = input('Chave PIX para repasse', 'payoutPixKey', { max: 140, placeholder: 'Informe sua chave PIX' });
+  payoutInitBox.append(piHolderLab, piDocLab, piTypeLab, piKeyLab);
+  const syncPageType = () => {
+    payoutInitBox.hidden = typeSel.value !== 'vendas';
+  };
+  typeSel.onchange = syncPageType;
+  syncPageType();
 
   const fields = [
+    ...(!pg ? [typeWrap] : []),
     mk('Nome da página', 'name', { max: 60, required: true, value: pg?.name || '' }),
     mk('Bio / apresentação resumida', 'tagline', { max: 120, value: pg?.tagline || '', placeholder: 'Ex.: Cultura Baniwa em movimento' }),
     mk('Tipo de atividade representada', 'activityType', { select: [['', 'Selecione (opcional)'], ...ACTIVITY_TYPES.map(x => [x, x])], value: pg?.activityType || '' }),
@@ -968,7 +998,7 @@ function openForm(pg, meta) {
     mk('X / Twitter (link ou @)', 'x', { max: 160, value: pg?.socials?.x || '' }),
     mk('Cidade / Território', 'city', { max: 60, value: pg?.city || '' }),
     mk('Localização / endereço (opcional)', 'location', { max: 120, value: pg?.location || '' }),
-    ...(!pg ? [shopRow] : [])
+    ...(!pg ? [payoutInitBox] : [])
   ];
 
   const collect = (extra = {}) => ({
@@ -989,7 +1019,19 @@ function openForm(pg, meta) {
     socials: { instagram: f.instagram.value, facebook: f.facebook.value, youtube: f.youtube.value, tiktok: f.tiktok.value, x: f.x.value },
     city: f.city.value,
     location: f.location.value,
-    ...(!pg ? { shopEnabled: shopCb.checked } : {}),
+    ...(!pg ? {
+      pageType: typeSel.value,
+      shopEnabled: typeSel.value === 'vendas',
+      ...(typeSel.value === 'vendas' && (piHolder.value.trim() || piKey.value.trim()) ? {
+        payoutAccount: {
+          method: 'pix',
+          holderName: piHolder.value.trim(),
+          holderDocument: piDoc.value.trim(),
+          pixKeyType: piTypeSel.value,
+          pixKey: piKey.value.trim()
+        }
+      } : {})
+    } : {}),
     ...extra
   });
 
