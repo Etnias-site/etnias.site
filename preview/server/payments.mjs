@@ -29,11 +29,14 @@ import {
 import { hasPerm as hasPermission, activeTeamEntry } from './rbac.mjs';
 import { onMarketPaymentStatusChanged } from './shipping.mjs';
 import { restoreOrderStock } from './market-stock.mjs';
+import { creditWallet, debitWallet, walletView, nextPayoutCycleInfo } from './wallet.mjs';
 
 export const paymentUserActions = [
   'payment_create',
   'payment_submit_receipt',
-  'payment_cancel'
+  'payment_cancel',
+  'wallet_topup_create',
+  'payment_pay_wallet'
 ];
 
 export const paymentAdminActions = [
@@ -46,6 +49,7 @@ export const paymentAdminActions = [
   'admin_payment_settings_save',
   'admin_payment_commission_save',
   'admin_payment_payout_request',
+  'admin_payment_payout_batch',
   'admin_payment_payout_approve',
   'admin_payment_payout_reject',
   'admin_payment_payout_complete',
@@ -293,6 +297,24 @@ function formatPaymentRow(db, row, { includePix = false, includeReceipts = false
       holderName: bankHolderName,
       holderDocument: receiverDocDisplay,
       instructions
+    };
+    const cardCreditUrl = getSetting(db, 'card_credit_url', 'geral') || '';
+    const cardDebitUrl = getSetting(db, 'card_debit_url', 'geral') || '';
+    const cardInstructions = getSetting(db, 'card_instructions', 'geral') || '';
+    out.card = {
+      enabled: methodsCfg.card !== false,
+      configured: !!(cardCreditUrl || cardDebitUrl),
+      creditUrl: cardCreditUrl,
+      debitUrl: cardDebitUrl,
+      instructions: cardInstructions
+    };
+    out.split = {
+      commissionBps: row.commission_rate_bps || 0,
+      commissionPct: (row.commission_rate_bps || 0) / 100,
+      commissionAmount: row.commission_amount || 0,
+      commissionFormatted: formatBRL(row.commission_amount || 0),
+      netAmount: row.net_amount || 0,
+      netFormatted: formatBRL(row.net_amount || 0)
     };
     const paypalUsdUrl = getSetting(db, 'intl_paypal_usd_url', 'geral') || '';
     const paypalEurUrl = getSetting(db, 'intl_paypal_eur_url', 'geral') || '';
@@ -749,6 +771,16 @@ function notifyOriginModule(state, paymentRow, eventType, now = Date.now(), base
       }
     }
   } else if (mod === 'servicos') {
+    let meta = {};
+    try { meta = JSON.parse(paymentRow.metadata_json || paymentRow.metadata || '{}'); } catch {}
+    if (meta.kind === 'wallet_topup' && eventType === 'confirmed') {
+      creditWallet(state, paymentRow.user_id, paymentRow.gross_amount, {
+        description: `Recarga confirmada na Carteira Etnias · ${paymentRow.transaction_code}`,
+        refType: 'wallet_topup',
+        refId: paymentRow.id,
+        now
+      });
+    }
     const reqItem = (state.planRequests || []).find(r => r.id === refId);
     if (reqItem) {
       const target = (state.accounts || []).find(a => a.id === reqItem.userId);
@@ -953,6 +985,159 @@ export function confirmPayment({
     payment: formatPaymentRow(db, result.row, { includePix: true, includeReceipts: true }),
     journal: result.journal
   };
+}
+
+// --- 4B. Pagamento instantâneo com Carteira Etnias (debita saldo confirmado + lança split 10%/90%) ---
+export function payWithWallet({ baseDir, state, actor, paymentId, now = Date.now() }) {
+  if (!actor?.id) fail(401, 'Entre na sua conta para pagar com a Carteira Etnias.');
+  const { db } = getPaymentsDb(baseDir);
+  const row = db.prepare('SELECT * FROM payments WHERE id = ?').get(String(paymentId || ''));
+  if (!row) fail(404, 'Cobrança não encontrada.');
+  if (row.user_id !== actor.id) fail(403, 'Você só pode pagar suas próprias cobranças com a Carteira.');
+  let meta = {};
+  try { meta = JSON.parse(row.metadata_json || row.metadata || '{}'); } catch {}
+  if (meta.kind === 'wallet_topup') fail(400, 'Não é possível pagar uma recarga de carteira usando a própria carteira.');
+  if (!['pending', 'rejected'].includes(row.status)) {
+    fail(409, `Esta cobrança já está em "${STATUS_LABELS[row.status] || row.status}".`);
+  }
+
+  debitWallet(state, actor.id, row.amount, {
+    description: `Pagamento via Carteira · ${row.description || row.transaction_code}`,
+    refType: row.module,
+    refId: row.id,
+    byId: actor.id,
+    byName: actor.name || '',
+    now
+  });
+
+  const result = withTx(db, () => {
+    const oldStatus = row.status;
+    const refCode = `WALLET-${row.transaction_code}`;
+    db.prepare(`
+      UPDATE payments
+      SET status = 'confirmed', payment_method = 'wallet', bank_reference = ?, confirmed_at = ?, updated_at = ?
+      WHERE id = ?
+    `).run(refCode, now, now, row.id);
+
+    const obligationAcc = OBLIGATION_ACCOUNT_BY_MODULE[row.module] || 'acc_receita_propria';
+    const entries = [
+      {
+        accountId: 'acc_banco_central',
+        entryType: 'debit',
+        amount: row.gross_amount,
+        module: row.module,
+        description: `Liquidação via Carteira Etnias · ${row.transaction_code}`
+      }
+    ];
+    if (row.net_amount > 0) {
+      entries.push({
+        accountId: obligationAcc,
+        entryType: 'credit',
+        amount: row.net_amount,
+        module: row.module,
+        description: `Split vendedor (${100 - (row.commission_rate_bps || 0) / 100}%) · ${row.transaction_code}`
+      });
+    }
+    if (row.commission_amount > 0) {
+      entries.push({
+        accountId: 'acc_comissoes',
+        entryType: 'credit',
+        amount: row.commission_amount,
+        module: row.module,
+        description: `Split Etnias (${(row.commission_rate_bps || 0) / 100}%) · ${row.transaction_code}`
+      });
+    }
+    const freightCredit = row.module === 'mercado'
+      ? Math.max(0, row.gross_amount - row.net_amount - row.commission_amount)
+      : 0;
+    if (freightCredit > 0) {
+      entries.push({
+        accountId: 'acc_fretes_pagar',
+        entryType: 'credit',
+        amount: freightCredit,
+        module: 'mercado',
+        description: `Frete separado do pedido · ${row.transaction_code}`
+      });
+    }
+    const journal = postDoubleEntry(db, entries, {
+      transactionId: row.id,
+      module: row.module,
+      referenceId: row.reference_id,
+      createdBy: actor.id,
+      now
+    });
+    writeAudit(db, {
+      adminId: actor.id,
+      action: 'payment.confirmed_wallet',
+      entityType: 'payment',
+      entityId: row.id,
+      oldValue: { status: oldStatus },
+      newValue: { status: 'confirmed', paymentMethod: 'wallet', grossAmount: row.gross_amount, commissionAmount: row.commission_amount, netAmount: row.net_amount },
+      justification: 'Pagamento liquidado com saldo confirmado da Carteira Etnias',
+      ipAddress: ''
+    }, now);
+    return { row: db.prepare('SELECT * FROM payments WHERE id = ?').get(row.id), journal };
+  });
+
+  notifyOriginModule(state, result.row, 'confirmed', now, baseDir);
+  if (state) {
+    pushPaymentNotice(
+      state,
+      actor.id,
+      'Pagamento confirmado pela Carteira',
+      `Pagamento ${result.row.transaction_code} (${formatBRL(result.row.amount)}) liquidado instantaneamente com sua Carteira Etnias.`,
+      '/configuracoes/#pagamentos',
+      now
+    );
+  }
+  return {
+    payment: formatPaymentRow(db, result.row, { includePix: false, includeReceipts: false }),
+    wallet: walletView(state, actor.id),
+    journal: result.journal
+  };
+}
+
+// --- 4C. Lote de repasses programados (Ciclo Dia 1º e Dia 15 do mês) ---
+export function requestPayoutBatch({ baseDir, state, actor, justification = '', ipAddress = '', now = Date.now() }) {
+  checkAdminPerm(state, actor, 'payments_payout_request');
+  const { db } = getPaymentsDb(baseDir);
+  const cycle = nextPayoutCycleInfo(now, getSetting(db, 'payout_cycle_days', 'geral') || '1,15');
+  const benRows = db.prepare(`
+    SELECT DISTINCT beneficiary_id, module
+    FROM payments
+    WHERE beneficiary_id != '' AND status = 'confirmed' AND module IN ('mercado','coleta','eventos')
+  `).all();
+  const created = [];
+  const skipped = [];
+  for (const b of benRows) {
+    const bal = beneficiaryBalance(db, b.beneficiary_id, b.module);
+    if (bal.available <= 0) continue;
+    const sellerPage = (state.pages || []).find(p => p?.shopEnabled && p.store?.payoutAccount && (p.ownerId === b.beneficiary_id || p.id === b.beneficiary_id));
+    const pa = sellerPage?.store?.payoutAccount;
+    const parts = [];
+    if (pa?.pixKey) parts.push(`PIX (${String(pa.pixKeyType || 'chave').toUpperCase()}): ${pa.pixKey}`);
+    if (pa?.bankName && pa?.accountNumber) parts.push(`Banco ${pa.bankName} · Ag ${pa.agency || '-'} · Cc ${pa.accountNumber} (${pa.accountType || 'corrente'})`);
+    if (pa?.holderName) parts.push(`Titular: ${pa.holderName}${pa.holderDocument ? ` · Doc: ${pa.holderDocument}` : ''}`);
+    const bankDetails = parts.join(' | ');
+    if (!bankDetails) {
+      skipped.push({ beneficiaryId: b.beneficiary_id, module: b.module, available: bal.available, reason: 'Sem conta PIX/bancária cadastrada na página de vendas' });
+      continue;
+    }
+    const r = requestPayout({
+      baseDir,
+      state,
+      actor,
+      beneficiaryId: b.beneficiary_id,
+      module: b.module,
+      amountCents: bal.available,
+      bankDetails,
+      justification: justification || `Lote programado de repasse (${cycle.label} · ciclo ${cycle.nextDateBr})`,
+      ipAddress,
+      now
+    });
+    created.push(r.payout);
+  }
+  return { created, skipped, cycle };
 }
 
 export function rejectPayment({ baseDir, state, actor, paymentId, reason, ipAddress = '', now = Date.now() }) {
@@ -1641,6 +1826,13 @@ export function savePaymentSettings({ baseDir, state, actor, body, ipAddress = '
     if (body.receiverDocument !== undefined && !String(body.receiverDocument).includes('•••')) {
       setSetting(db, { settingName: 'receiver_document', value: clean(String(body.receiverDocument), 40), module: 'geral', isSensitive: true, updatedBy: actor.id, now });
     }
+    if (body.cardCreditUrl !== undefined) setSetting(db, { settingName: 'card_credit_url', value: clean(String(body.cardCreditUrl), 400), module: 'geral', updatedBy: actor.id, now });
+    if (body.cardDebitUrl !== undefined) setSetting(db, { settingName: 'card_debit_url', value: clean(String(body.cardDebitUrl), 400), module: 'geral', updatedBy: actor.id, now });
+    if (body.cardInstructions !== undefined) setSetting(db, { settingName: 'card_instructions', value: clean(String(body.cardInstructions), 500), module: 'geral', updatedBy: actor.id, now });
+    if (body.payoutCycleDays !== undefined) {
+      const cyc = nextPayoutCycleInfo(now, String(body.payoutCycleDays || '1,15')).days.join(',');
+      setSetting(db, { settingName: 'payout_cycle_days', value: cyc, module: 'geral', updatedBy: actor.id, now });
+    }
     if (body.bankCode !== undefined) setSetting(db, { settingName: 'bank_code', value: clean(String(body.bankCode), 16), module: 'geral', updatedBy: actor.id, now });
     if (body.bankName !== undefined) setSetting(db, { settingName: 'bank_name', value: clean(String(body.bankName), 120), module: 'geral', updatedBy: actor.id, now });
     if (body.bankAgency !== undefined) setSetting(db, { settingName: 'bank_agency', value: clean(String(body.bankAgency), 24), module: 'geral', updatedBy: actor.id, now });
@@ -1730,7 +1922,7 @@ export function saveCommissionRule({ baseDir, state, actor, module = 'mercado', 
 }
 
 // --- 10. Histórico Financeiro do Usuário (§14) ---
-export function userFinancialHistory({ baseDir, userId }) {
+export function userFinancialHistory({ baseDir, state = null, userId }) {
   const { db } = getPaymentsDb(baseDir);
   expireOverduePayments({ baseDir });
   const asPayer = db.prepare(`SELECT * FROM payments WHERE user_id = ? ORDER BY created_at DESC LIMIT 80`).all(String(userId));
@@ -1741,7 +1933,11 @@ export function userFinancialHistory({ baseDir, userId }) {
   for (const mod of ['mercado', 'coleta', 'eventos']) {
     receivableByModule[mod] = beneficiaryBalance(db, String(userId), mod);
   }
+  const cycle = nextPayoutCycleInfo(Date.now(), getSetting(db, 'payout_cycle_days', 'geral') || '1,15');
   return {
+    wallet: state ? walletView(state, String(userId)) : { balanceCents: 0, balanceFormatted: 'R$ 0,00', entries: [] },
+    payoutCycle: cycle,
+    marketCommissionPct: moduleCommissionBps(db, 'mercado') / 100,
     payments: asPayer.map(r => formatPaymentRow(db, r, { includePix: ['pending', 'proof_submitted', 'under_review', 'rejected'].includes(r.status), includeReceipts: true })),
     receivedPayments: asBeneficiary.map(r => formatPaymentRow(db, r, { includePix: false, includeReceipts: false })),
     payouts: payouts.map(p => formatPayoutRow(p, { revealBank: false })),
@@ -1940,6 +2136,7 @@ export function paymentsAdminView({ baseDir, state, actor, env = process.env }) 
     },
     payouts,
     beneficiaries,
+    payoutCycle: nextPayoutCycleInfo(Date.now(), getSetting(db, 'payout_cycle_days', 'geral') || '1,15'),
     commissionRates: {
       mercado: moduleCommissionBps(db, 'mercado') / 100,
       coleta: moduleCommissionBps(db, 'coleta') / 100,
@@ -1975,6 +2172,8 @@ export function handlePaymentAdminAction({ baseDir, state, actor, body, ipAddres
       return saveCommissionRule({ baseDir, state, actor, module: body.module || 'mercado', ratePercent: body.ratePercent, justification: body.justification, ipAddress, now });
     case 'admin_payment_payout_request':
       return requestPayout({ baseDir, state, actor, beneficiaryId: body.beneficiaryId, beneficiaryName: body.beneficiaryName, module: body.module, amountCents: body.amountCents ?? parseCents(body.amount), bankDetails: body.bankDetails, justification: body.justification, ipAddress, now });
+    case 'admin_payment_payout_batch':
+      return requestPayoutBatch({ baseDir, state, actor, justification: body.justification, ipAddress, now });
     case 'admin_payment_payout_approve':
       return approvePayout({ baseDir, state, actor, payoutId: body.payoutId, justification: body.justification, ipAddress, now });
     case 'admin_payment_payout_reject':

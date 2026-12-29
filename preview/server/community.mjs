@@ -147,7 +147,7 @@ import { accountActions, accountAction, accountView, profileAccess, isBlockedPai
 import { communityActions, communityUploadActions, ensureCommunities, canViewCommunityContent, canPostInCommunity, projectCommunities, communityAction, communitiesPrepareUpload, communityMedia, communityStatsView, hasModPerm, isMemberSuspended, MOD_PERMISSION_GROUPS, MOD_PRESETS, syncCommunityChat } from './communities.mjs';
 import { ensureCommunitiesConfig, activeCommunityCategoriesOf } from './communities-admin.mjs';
 import { conexaoActions, conexaoUploadActions, conexaoAction, conexaoPrepareUpload, conexaoDiscoveryView, conexaoMedia, conexaoPrefsOf, profilePhotosOf, conexaoMaracaItems } from './conexao.mjs';
-import { paymentUserActions, createPayment, submitPaymentReceipt, cancelPayment, getPaymentById, userFinancialHistory, paymentsMaracaItems, publicReceivingMethodsView, parseCents } from './payments.mjs';
+import { paymentUserActions, createPayment, submitPaymentReceipt, cancelPayment, payWithWallet, getPaymentById, userFinancialHistory, paymentsMaracaItems, publicReceivingMethodsView, parseCents } from './payments.mjs';
 import { shippingUserActions, shippingAdminActions, handleShippingUserAction, handleShippingAdminAction, buyerDeliveriesView, sellerDeliveriesView, shippingMaracaItems } from './shipping.mjs';
 import { filmeActions, filmeAction, filmeList, filmeMedia } from './filmes.mjs';
 import { paymentActions, paymentAction } from './pagamentos.mjs';
@@ -1184,7 +1184,7 @@ export default async function handler(req, res) {
             .slice(0, 20);
           return res.end(JSON.stringify({ ok: true, ranking }));
         }
-        if (view === 'my_payments') return res.end(JSON.stringify(userFinancialHistory({ baseDir: localDataDir(), userId: me.id })));
+        if (view === 'my_payments') return res.end(JSON.stringify(userFinancialHistory({ baseDir: localDataDir(), state, userId: me.id })));
         if (view === 'my_deliveries') return res.end(JSON.stringify(buyerDeliveriesView({ baseDir: localDataDir(), state, userId: me.id })));
         if (view === 'seller_deliveries') {
           const acc = (state.accounts || []).find(a => a.id === me.id);
@@ -1959,6 +1959,25 @@ export default async function handler(req, res) {
           paymentResult = submitPaymentReceipt({ baseDir: localDataDir(), state, paymentId: body.paymentId, userId: currentAccount.id, fileName: body.fileName || 'comprovante.png', dataUrl: body.dataUrl || '', ipAddress: ip });
         } else if (body.action === 'payment_cancel') {
           paymentResult = cancelPayment({ baseDir: localDataDir(), state, actor: currentAccount, paymentId: body.paymentId, justification: body.justification || '', isAdmin: false, ipAddress: ip });
+        } else if (body.action === 'wallet_topup_create') {
+          const amtCents = body.amountCents ?? parseCents(body.amount);
+          const method = ['pix', 'transfer_manual', 'card_credit', 'card_debit'].includes(body.paymentMethod) ? body.paymentMethod : 'pix';
+          paymentResult = createPayment({
+            baseDir: localDataDir(),
+            state,
+            userId: currentAccount.id,
+            beneficiaryId: '',
+            module: 'servicos',
+            referenceId: `wallet:${randomUUID()}`,
+            amountCents: amtCents,
+            paymentMethod: method,
+            description: 'Recarga na Carteira Etnias',
+            metadata: { kind: 'wallet_topup', userId: currentAccount.id },
+            idempotencyKey: body.idempotencyKey || '',
+            ipAddress: ip
+          });
+        } else if (body.action === 'payment_pay_wallet') {
+          paymentResult = payWithWallet({ baseDir: localDataDir(), state, actor: currentAccount, paymentId: body.paymentId });
         }
         return;
       }
@@ -2707,7 +2726,7 @@ export default async function handler(req, res) {
     if (planActions.includes(body.action) || boostActions.includes(body.action)) { const acc = data.accounts.find(a => a.id === activeMe.id); return res.end(JSON.stringify({ ...snapshot(data, activeMe), ...(planResult?.payment ? { payment: planResult.payment } : {}), plans: { ...plansView(data, acc), finance: financeView(data, activeMe) } })); }
     if (accountActions.includes(body.action)) return res.end(JSON.stringify({ ...snapshot(data, activeMe), ...(accountResult?.totp ? { totp: accountResult.totp } : {}), account: accountView(data, data.accounts.find(a => a.id === activeMe.id), activeSessionId) }));
     if (i18nActions.includes(body.action) && body.action !== 'set_locale') return res.end(JSON.stringify(i18nView(data, data.accounts.find(a => a.id === activeMe.id))));
-    if (paymentResult && paymentUserActions.includes(body.action)) return res.end(JSON.stringify({ ok: true, ...paymentResult, myPayments: userFinancialHistory({ baseDir: localDataDir(), userId: activeMe.id }) }));
+    if (paymentResult && paymentUserActions.includes(body.action)) return res.end(JSON.stringify({ ok: true, ...paymentResult, myPayments: userFinancialHistory({ baseDir: localDataDir(), state: data, userId: activeMe.id }) }));
     if (body.action === 'guardiao_vault_unlock' || body.action === 'guardiao_vault_lock') {
       const reqParams = new URL(req.url, 'http://local').searchParams;
       const acc = data.accounts.find(a => a.id === activeMe.id);
