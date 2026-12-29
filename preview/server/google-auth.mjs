@@ -2,6 +2,7 @@
 // Zero dependências externas: usa node:crypto e fetch nativo do Node 22.
 // Só fica ativo quando OPY_GOOGLE_CLIENT_ID e OPY_GOOGLE_CLIENT_SECRET estão configurados no ambiente.
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { envAdmins } from './rbac.mjs';
 
 const OAUTH_COOKIE = 'opy_g_oauth';
 const OAUTH_TTL_MS = 10 * 60 * 1000;
@@ -63,13 +64,14 @@ function redirect(res, location, cookies = []) {
   return res.end();
 }
 
-function uniqueUsername(accounts, email, name) {
+function uniqueUsername(accounts, email, name, env) {
   const baseRaw = (String(email || '').split('@')[0] || String(name || 'usuario'))
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9._]/g, '').replace(/^[._]+/, '');
   let base = baseRaw.slice(0, 18);
   if (base.length < 3) base = `user${base}`;
-  const taken = new Set((accounts || []).map(a => (a.username || '').toLowerCase()));
+  // Os @ da administração do servidor contam como ocupados, tenham ou não conta.
+  const taken = new Set([...(accounts || []).map(a => (a.username || '').toLowerCase()), ...envAdmins(env)]);
   if (!taken.has(base)) return base;
   for (let i = 1; i < 1000; i++) {
     const candidate = `${base.slice(0, 20)}${i}`;
@@ -212,7 +214,7 @@ export async function handleGoogleCallback(req, res, {
       outcome = { kind: 'limit' };
       return;
     }
-    const username = uniqueUsername(state.accounts, email, displayName);
+    const username = uniqueUsername(state.accounts, email, displayName, env);
     account = {
       id: preIssuedId,
       username,

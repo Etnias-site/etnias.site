@@ -36,11 +36,11 @@ import { guardiaoMunicipiosView } from './municipios.mjs';
 import { createIaraTicket, cancelIaraTicket, iaraTickets } from './iara.mjs';
 import { createSession, renewSession, SESSION_DAYS, verifySession, sessionCookie, sessionAccount, addSession, hashPassword, checkPassword, hashPasswordAsync, checkPasswordAsync, needsRehash } from './session.mjs';
 import { tooMany, note, clear, clientIp } from './throttle.mjs';
-import { providerConfigured, eligibleForRecovery, contactOf, issueCode, checkCode, deliverCode, recoveryChannelsStatus, recoveryTarget, issueRecoveryCode, verifyAndConsumeRecoveryCode, deliverRecoveryCode, notifyPasswordChanged } from './recovery.mjs';
+import { providerConfigured, eligibleForRecovery, contactOf, issueCode, checkCode, deliverCode, recoveryChannelsStatus, recoveryTarget, issueRecoveryCode, verifyAndConsumeRecoveryCode, revokeAccess, recordSecurityEvent, deliverRecoveryCode, notifyPasswordChanged } from './recovery.mjs';
 import { whatsappAdminActions, handleWhatsAppAdminAction, sendWahaText, wahaConfigured } from './whatsapp.mjs';
 import { normalizePhone, validCountry, legacyPhoneToE164, COUNTRIES } from './phone.mjs';
 import { publicBrandingView, publicBrandingMediaIds } from './auth-branding.mjs';
-import { emailConfirmed, googleAuthConfig, startGoogleAuth, handleGoogleCallback } from './google-auth.mjs';
+import { googleAuthConfig, startGoogleAuth, handleGoogleCallback } from './google-auth.mjs';
 import { recordConsent, sensitiveChange, purgeAccount, dueForPurge, TERMS_VERSION } from './lgpd.mjs';
 
 import { chatActions, chatSnapshot, chatUnreadCount, chatAction, chatMedia, recordTypingEphemeral } from './chat.mjs';
@@ -50,7 +50,7 @@ import { touchPresence, presenceOf, presenceMap, AVAILABILITY, setPresenceRedisB
 import { getRealtime } from './realtime/index.mjs';
 import { emitRealtimeAfterAction } from './realtime/emitter.mjs';
 import { userNotificationsChannel, userChatChannel, userCallsChannel, chatChannel, aiChatChannel, callChannel, conversationIdFromKey, aiConversationId } from './realtime/channels.mjs';
-import { adminActions, adminAction, adminView, announcementsFor, feedCampaignsFor, roleOf, isSuspended, suspensionMessage, log as adminLog } from './admin.mjs';
+import { adminActions, adminAction, adminView, announcementsFor, feedCampaignsFor, roleOf, isTeamMember, isSuspended, suspensionMessage, log as adminLog } from './admin.mjs';
 import { i18nActions, i18nAction, i18nView, i18nFor, languagesOf } from './i18n.mjs';
 import { pushActions, pushAction, sendPush, pushPublicKey } from './push.mjs';
 import { liveActions, liveAction, liveAuth, liveEnabled, settleLives, projectLive, attachRecordings, recordingFile, liveView, liveNow , setLiveVisibility } from './live.mjs';
@@ -143,7 +143,7 @@ import { soundUploadActions, soundsPrepareUpload, soundsRuntimeView, soundMedia 
 import { effectiveLevel, activeTeamEntry, hasPerm } from './rbac.mjs';
 import { markStaffUsername, EMOJI_CATEGORIES, extrasActions, extrasUploadActions, extrasAction, extrasPrepareUpload, extrasMedia, reactionConfig, reactionIds, reactionSet, reactionAllowed, defaultReactionId, usernameCheck, usernameCheckAllowed, usernameInfo, reverseGeocode, stickerCatalog, stickerById } from './extras.mjs';
 import { verifyCode, useBackup, createTwoFactorChallenge, verifyTwoFactorChallenge } from './totp.mjs';
-import { accountActions, accountAction, accountView, profileAccess, isBlockedPair, isInactive, stampSession, reactivateOnLogin, canComment, canSeeStory, canReplyStory, followNeedsApproval, wantsNotice, wantsPush, recordSecurityEvent, appendFollowEvent } from './account.mjs';
+import { accountActions, accountAction, accountView, profileAccess, isBlockedPair, isInactive, stampSession, reactivateOnLogin, canComment, canSeeStory, canReplyStory, followNeedsApproval, wantsNotice, wantsPush, appendFollowEvent } from './account.mjs';
 import { communityActions, communityUploadActions, ensureCommunities, canViewCommunityContent, canPostInCommunity, projectCommunities, communityAction, communitiesPrepareUpload, communityMedia, communityStatsView, hasModPerm, isMemberSuspended, MOD_PERMISSION_GROUPS, MOD_PRESETS, syncCommunityChat } from './communities.mjs';
 import { ensureCommunitiesConfig, activeCommunityCategoriesOf } from './communities-admin.mjs';
 import { conexaoActions, conexaoUploadActions, conexaoAction, conexaoPrepareUpload, conexaoDiscoveryView, conexaoMedia, conexaoPrefsOf, profilePhotosOf, conexaoMaracaItems } from './conexao.mjs';
@@ -1346,9 +1346,10 @@ export default async function handler(req, res) {
         const a = accountsOf(state).find(x => x.id === found.id); if (!a) return;
         outcome = checkCode(a, 'recover', body.code, secret);
         if (outcome !== 'ok') return;
-        if (!emailConfirmed(a)) delete a.googleSub; // como em recovery_confirm
-        a.password = hashed; delete a.legacyPassword; delete a.mustChangePassword; delete a.tempPasswordExpiresAt; a.sessions = []; a.contactVerified = true; a.passwordChangedAt = Date.now();
-        if (contactOf(a)?.channel === 'email') a.emailVerifiedAt = Date.now();
+        const { channel } = contactOf(a); // o contato que recebeu o código
+        a.password = hashed; delete a.legacyPassword; delete a.mustChangePassword; delete a.tempPasswordExpiresAt; a.contactVerified = true; a.passwordChangedAt = Date.now();
+        revokeAccess(state, a, { channel, keepTwoFactor: isTeamMember(state, a) });
+        if (channel === 'email') a.emailVerifiedAt = Date.now();
       });
       if (outcome !== 'ok') fail(400, 'Código inválido ou vencido. Peça um código novo.');
       return res.end(JSON.stringify({ ok: true }));
@@ -1382,7 +1383,7 @@ export default async function handler(req, res) {
       }
       const nextPassword = passwordOf(body.newPassword);
       const nextHash = await hashPasswordAsync(nextPassword);
-      let updatedAccount = null, refused = null;
+      let updatedAccount = null, refused = null, removed = [];
       await transact(state => {
         let acc; refused = null;
         state.recoveryPulse = Date.now(); // grava sempre, como no pedido
@@ -1393,19 +1394,16 @@ export default async function handler(req, res) {
         delete acc.legacyPassword;
         delete acc.mustChangePassword;
         delete acc.tempPasswordExpiresAt;
-        acc.sessions = [];
-        // Primeira prova deste e-mail: a ligação Google que a conta tinha pode ser de outra pessoa.
-        if (channel === 'email' && !emailConfirmed(acc)) delete acc.googleSub;
+        removed = revokeAccess(state, acc, { channel, keepTwoFactor: isTeamMember(state, acc) });
         // Confirma só o canal usado.
         if (channel === 'email') acc.emailVerifiedAt = Date.now();
         if (channel === 'whatsapp') acc.phoneVerifiedAt = Date.now();
         acc.passwordChangedAt = Date.now();
-        recordSecurityEvent(acc, 'senha_recuperada', `Redefinição concluída via ${channel === 'email' ? 'e-mail' : 'WhatsApp'}`);
         updatedAccount = acc;
       });
       if (refused) throw refused;
       if (updatedAccount) notifyPasswordChanged(updatedAccount, channel).catch(() => {});
-      return res.end(JSON.stringify({ ok: true, message: 'Senha redefinida com sucesso. Agora entre com sua nova senha.' }));
+      return res.end(JSON.stringify({ ok: true, message: removed.length ? `Senha redefinida. Retirado da conta: ${removed.join(', ')}. Veja em Configurações.` : 'Senha redefinida com sucesso. Agora entre com sua nova senha.' }));
     }
     // Segunda etapa do login por desafio assinado (usada no retorno do Login com Google quando 2FA está ativo).
     if (body.action === 'login_2fa') {
@@ -1422,6 +1420,8 @@ export default async function handler(req, res) {
       const { data } = await transact(state => {
         const stored = accountsOf(state).find(a => a.id === challenge.accountId);
         if (!stored || !stored.totp?.enabledAt) fail(401, 'Entre novamente para continuar.');
+        // A senha nova cancela os pedidos feitos antes dela.
+        if (stored.passwordChangedAt >= challenge.createdAt) fail(401, 'Entre novamente para continuar.');
         if (isSuspended(stored)) fail(403, suspensionMessage(stored));
         const step = verifyCode(stored.totp.secret, code, stored.totp.lastStep ?? -1);
         const backupLeft = step < 0 ? useBackup(stored.totp.backup, code) : null;
@@ -1488,11 +1488,13 @@ export default async function handler(req, res) {
       const current = (await readState()).data;
       const accounts = Array.isArray(current.accounts) ? current.accounts : [];
       const account = findByIdentity(accounts, identity);
+      // `account` é a conta viva, que pode mudar durante as esperas: guarda-se a senha que foi conferida.
+      const checked = { password: account?.password, legacy: account?.legacyPassword };
       // Tempo constante: sempre confere scrypt e bcrypt (contra valores falsos quando a conta não existe), para o tempo não revelar quem tem conta.
-      const legacyHash = account && !account.password && typeof account.legacyPassword === 'string' ? account.legacyPassword : dummyBcrypt;
-      const [scryptOk, bcryptOk] = await Promise.all([checkPasswordAsync(password, account?.password || dummyPassword), bcrypt.compare(password, legacyHash)]);
-      const legacyOk = !!account && !account.password && legacyHash !== dummyBcrypt && bcryptOk;
-      if (!account || !(legacyOk || (account.password && scryptOk))) {
+      const legacyHash = !checked.password && typeof checked.legacy === 'string' ? checked.legacy : dummyBcrypt;
+      const [scryptOk, bcryptOk] = await Promise.all([checkPasswordAsync(password, checked.password || dummyPassword), bcrypt.compare(password, legacyHash)]);
+      const legacyOk = legacyHash !== dummyBcrypt && bcryptOk;
+      if (!account || !(legacyOk || (checked.password && scryptOk))) {
         note(ipKey, WINDOW); note(pairKey, WINDOW); note(idKey, WINDOW);
         console.error(`AUTH_FALHA ip=${ip} conta=${createHash('sha256').update(identity).digest('hex').slice(0, 8)}`);
         fail(401, 'Usuário ou senha não conferem.');
@@ -1515,13 +1517,14 @@ export default async function handler(req, res) {
       stampSession(issued.session, req.headers['user-agent']);
       let newDevice = '';
       // Hash novo (custo atual) calculado antes da transação: contas do Etnias 1.0 migram do bcrypt; contas com scrypt antigo sobem de custo.
-      const upgraded = legacyOk || needsRehash(account.password) ? await hashPasswordAsync(password) : null;
+      const upgraded = legacyOk || needsRehash(checked.password) ? await hashPasswordAsync(password) : null;
       const { data } = await transact(state => {
         const stored = accountsOf(state).find(item => item.id === account.id);
         if (!stored) fail(401, 'Entre novamente para continuar.');
-        if (legacyOk) { stored.password = upgraded; delete stored.legacyPassword; }
-        else if (stored.password?.hash !== account.password?.hash) fail(401, 'Entre novamente para continuar.');
-        else if (upgraded) stored.password = upgraded;
+        // A senha guardada mudou desde a conferência (recuperação, troca, ou outra entrada que a converteu): vale a atual.
+        const same = stored.password?.hash === checked.password?.hash;
+        if (!same && !checkPassword(password, stored.password)) fail(401, 'Usuário ou senha não conferem.');
+        if (same && upgraded) { stored.password = upgraded; delete stored.legacyPassword; }
         delete state.authFailures; // contadores antigos que ficavam gravados no banco
         if (stored.totp) { if (totpStep >= 0) stored.totp.lastStep = totpStep; else if (backupLeft) stored.totp.backup = backupLeft; }
         reactivateOnLogin(stored);

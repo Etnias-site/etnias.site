@@ -5,10 +5,11 @@ import { join } from 'node:path';
 import { loadavg, totalmem, freemem, cpus } from 'node:os';
 import { ownMediaIds, retirarPublicacao } from './post-media.mjs';
 import { hashPassword } from './session.mjs';
+import { revokeAccess } from './recovery.mjs';
 import { decidePlanRequest, decideVerification, adminQueues, plansOpen, testPayments, planAdminActions, adminPlansView, adminPlansAction } from './planos.mjs';
 import { decideBoost, boostQueue } from './impulsos.mjs';
 import { brandingActions, adminBrandingView, brandingAction } from './auth-branding.mjs';
-import { rbacActions, rbacAction, activeTeamEntry, effectiveLevel, effectivePerms, touchAdminAccess, isEnvAdmin, registrosParaLeitor, teamView } from './rbac.mjs';
+import { rbacActions, rbacAction, activeTeamEntry, teamEntryOf, effectiveLevel, effectivePerms, levelRank, touchAdminAccess, isEnvAdmin, registrosParaLeitor, teamView } from './rbac.mjs';
 import { opyPagesAdminActions, opyPagesAdminAction, opyPagesAdminView } from './opy-pages-admin.mjs';
 import { opyBlogsAdminActions, opyBlogsAdminAction, opyBlogsAdminView } from './blogs-admin.mjs';
 import { opyCommunitiesAdminActions, opyCommunitiesAdminAction, opyCommunitiesAdminView } from './communities-admin.mjs';
@@ -50,6 +51,12 @@ export function roleOf(account, env = process.env) {
   if (isEnvAdmin(account, env)) return 'admin';
   return ['admin', 'moderator'].includes(account.role) ? account.role : '';
 }
+// Quem tem ou teve papel na equipe (site, Guardião, Fotógrafos ou organização), mesmo com o acesso bloqueado ou suspenso. Decide se a recuperação
+// mantém as duas etapas; não é uma permissão: para isso, ver rbac.mjs.
+export const isTeamMember = (state, account, env = process.env) => !!teamEntryOf(state, account, env)
+  || (state.guardiao?.gestores || []).some(m => m.userId === account.id && m.status !== 'revogado')
+  || (state.fotogravos?.adminUserIds || []).includes(account.id)
+  || (state.organization?.members || []).some(m => m.accountId === account.id && ['general_admin', 'org_admin', 'parceiro_fotografos'].includes(m.orgAccessLevel));
 export function isSuspended(account, now = Date.now()) {
   const s = account?.suspension;
   return !!s && (!s.until || s.until > now);
@@ -508,6 +515,8 @@ export function adminAction(state, actor, body, env = process.env, now = Date.no
     return { removedIds };
   }
   const target = accountByKey(state, body.userKey);
+  // A regra de rbac.mjs para alterar um integrante, mesmo com o acesso bloqueado: só quem tem nível superior; um superadministrador, qualquer um.
+  const outOfReach = () => level !== 'superadmin' && levelRank(teamEntryOf(state, target, env)?.level) >= levelRank(level);
   if (['admin_suspend', 'admin_reactivate', 'admin_role', 'admin_reset_password'].includes(body.action)) {
     if (!target) fail(404, 'Pessoa não encontrada.');
     if (target.id === actor.id) fail(400, 'Você não pode aplicar esta ação a si mesmo.');
@@ -547,6 +556,9 @@ export function adminAction(state, actor, body, env = process.env, now = Date.no
     adminOnly();
     if (!['', 'moderator', 'admin'].includes(body.role)) fail(400, 'Papel inválido.');
     if (isEnvAdmin(target, env)) fail(403, 'Este administrador é definido no servidor.');
+    if (outOfReach()) fail(403, 'Você não pode mudar o papel de um integrante de nível igual ou superior ao seu. Peça a um superadministrador.');
+    // Como na aba Equipe: ninguém atribui um nível igual ao seu.
+    if (body.role === 'admin' && level !== 'superadmin') fail(403, 'Somente um superadministrador pode promover alguém à administração.');
     if (body.role) target.role = body.role; else delete target.role;
     log(state, actor, body.role ? `Papel: ${body.role === 'admin' ? 'administração' : 'moderação'}` : 'Papel removido', target.name, reason);
     return {};
@@ -554,9 +566,13 @@ export function adminAction(state, actor, body, env = process.env, now = Date.no
   if (body.action === 'admin_reset_password') {
     adminOnly();
     if (isEnvAdmin(target, env)) fail(403, 'Administradores definidos no servidor trocam a senha pela própria conta.');
+    // Quem tem esta senha entra sem o autenticador.
+    if (outOfReach()) fail(403, 'Você não pode emitir senha provisória para um integrante de nível igual ou superior ao seu. Peça a um superadministrador.');
     if (!reason) fail(400, 'Registre como a pessoa pediu a nova senha (por exemplo, "pediu pelo WhatsApp").');
     const temporary = temporaryPassword();
-    target.password = hashPassword(temporary); delete target.legacyPassword; target.mustChangePassword = true; target.tempPasswordExpiresAt = now + 48 * 3600e3; target.sessions = [];
+    target.password = hashPassword(temporary); delete target.legacyPassword; target.mustChangePassword = true; target.tempPasswordExpiresAt = now + 48 * 3600e3;
+    // As duas etapas saem também na equipe: é por aqui que entra quem perdeu o autenticador.
+    revokeAccess(state, target, { now });
     log(state, actor, 'Senha provisória emitida', target.name, reason);
     return { temporaryPassword: temporary, targetPhone: target.phone || '', targetName: target.name || '' };
   }

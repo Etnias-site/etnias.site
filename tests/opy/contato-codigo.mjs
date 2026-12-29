@@ -77,5 +77,6 @@ test('contato: o estado segue o contato mostrado', async t => {
   const code = await codigoDe({ action: 'recovery_request', channel: 'whatsapp', target: fone });
   assert.equal((await api({ action: 'recovery_confirm', channel: 'whatsapp', target: fone, code, newPassword: NOVA })).status, 200);
   assert.equal((await api({ action: 'login', username: 'ana', password: NOVA })).status, 200);
+  await trocar({ password: NOVA, email: OUTRO, phone: fone }); // a recuperação retira o contato não usado: a pessoa cadastra o e-mail de novo
   const c = await contato(); assert.equal(c.channel, 'email'); assert.equal(c.verified, false); assert.equal(c.phoneVerified, true);
 });
