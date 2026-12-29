@@ -496,6 +496,10 @@ export function rbacAction(state, actor, body, env = process.env, now = Date.now
     if (isEnvAdmin(target, env)) fail(409, 'Esta conta já é superadministradora do servidor.');
     const existing = teamEntryOf(state, target, env);
     if (existing && state.adminTeam[target.id]) fail(409, 'Esta pessoa já faz parte da equipe administrativa. Use Editar integrante.');
+    // Quem só tem o papel gravado na conta também já é da equipe: cadastrar muda-lhe o nível, como editar.
+    if (levelRank(existing?.level) >= levelRank(actorEntry.level) && actorEntry.level !== 'superadmin') {
+      fail(403, 'Você não pode alterar um integrante de nível igual ou superior ao seu.');
+    }
 
     const level = String(body.level || '');
     if (!LEVEL_MAP.has(level)) fail(400, 'Selecione um nível administrativo válido.');

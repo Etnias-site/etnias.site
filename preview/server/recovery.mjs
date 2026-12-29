@@ -209,6 +209,38 @@ export function verifyAndConsumeRecoveryCode(state, { channel, target, country =
   return account;
 }
 
+// Registro de segurança da conta (Configurações). Está aqui, e não em account.mjs, para admin.mjs o usar sem fechar um ciclo de imports.
+export function recordSecurityEvent(account, event, detail = '', now = Date.now()) {
+  account.securityLog ||= [];
+  account.securityLog.push({ event, detail: String(detail || '').slice(0, 120), at: now });
+  if (account.securityLog.length > 30) account.securityLog = account.securityLog.slice(-30);
+}
+
+// Toda recuperação de conta deixa como acesso só o contato usado e a senha nova. `channel` é o canal do código; sem ele
+// (senha provisória da equipe) os contatos ficam. Regista e devolve o que saiu, para a pessoa saber o que cadastrar de novo.
+export function revokeAccess(state, account, { channel = '', keepTwoFactor = false, now = Date.now() } = {}) {
+  const removed = [];
+  if (channel === 'email') {
+    if (account.phone) removed.push('telefone');
+    account.phone = ''; delete account.phoneVerifiedAt;
+  } else if (channel) {
+    if (account.googleKey) removed.push('e-mail');
+    account.googleKey = ''; delete account.emailVerifiedAt;
+  }
+  if (account.totp && !keepTwoFactor) { removed.push('duas etapas'); delete account.totp; }
+  if (state.pushSubscriptions?.[account.id]?.length) removed.push('avisos no aparelho');
+  if (state.pushSubscriptions) delete state.pushSubscriptions[account.id];
+  if (account.googleSub) removed.push('entrada com Google');
+  delete account.googleSub;
+  // Pedidos a meio: códigos por usar e duas etapas por ativar.
+  delete account.codes; delete account.totpPending;
+  if (state.recoveryCodes) delete state.recoveryCodes[account.id];
+  account.sessions = [];
+  const how = channel ? `Redefinição concluída via ${channel === 'email' ? 'e-mail' : 'WhatsApp'}` : 'Senha provisória emitida pela equipe';
+  recordSecurityEvent(account, channel ? 'senha_recuperada' : 'senha_provisoria', removed.length ? `${how}. Retirado da conta: ${removed.join(', ')}` : how, now);
+  return removed;
+}
+
 export async function deliverRecoveryCode({ channel, to, code, accountName }, { env = process.env, fetchImpl = fetch } = {}) {
   const status = recoveryChannelsStatus(env);
   if (channel === 'email' && status.brevo) {

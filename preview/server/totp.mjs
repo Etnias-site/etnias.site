@@ -63,6 +63,6 @@ export function verifyTwoFactorChallenge(token, secret, now = Date.now()) {
   const expected = Buffer.from(signChallenge(`${accountId}.${expStr}.${nonce}`, secret), 'hex');
   const given = Buffer.from(sig, 'hex');
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
-  return { accountId, expiresAt };
+  return { accountId, expiresAt, createdAt: expiresAt - CHALLENGE_TTL_MS };
 }
 export const totpCode = codeAt;
