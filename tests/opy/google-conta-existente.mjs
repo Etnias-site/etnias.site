@@ -57,7 +57,7 @@ test('Google: sem conta com este e-mail cria uma nova; conta suspensa continua s
   assert.equal((await entrar({ suspensa: true })).para, '/entrar/?auth_error=conta_suspensa');
 });
 
-test('Google: a primeira confirmação do e-mail por recuperação retira a ligação anterior', async t => {
+test('Google: recuperar a conta retira a ligação anterior, com o e-mail já confirmado ou não', async t => {
   const recebidos = [], hook = http.createServer((q, r) => { let b = ''; q.on('data', d => b += d); q.on('end', () => { recebidos.push(JSON.parse(b)); r.end('{}'); }); });
   await new Promise(r => hook.listen(0, '127.0.0.1', r)); t.after(() => { hook.closeAllConnections(); hook.close(); });
   const senha = hashPassword('Senha-antiga-2026'), conta = (n, extra) => ({ id: randomUUID(), username: n, name: n, password: senha, googleKey: `${n}@exemplo.com`, googleSub: `google-de-${n}`, createdAt: 1, ...extra });
@@ -72,5 +72,5 @@ test('Google: a primeira confirmação do e-mail por recuperação retira a liga
   for (const n of ['ana', 'bia']) { const alvo = { channel: 'email', target: `${n}@exemplo.com` }; await recuperar(n, { action: 'recovery_request', ...alvo }, { action: 'recovery_confirm', ...alvo }); }
   for (const n of ['caio', 'davi']) await recuperar(n, { action: 'recover_request', identity: n }, { action: 'recover_confirm', identity: n });
   const ligacao = Object.fromEntries(JSON.parse(await s.file()).accounts.map(a => [a.username, a.googleSub || '']));
-  assert.deepEqual(ligacao, { ana: '', bia: 'google-de-bia', caio: '', davi: 'google-de-davi' });
+  assert.deepEqual(ligacao, { ana: '', bia: '', caio: '', davi: '' });
 });

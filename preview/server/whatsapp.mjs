@@ -19,8 +19,10 @@ function wahaHeaders(apiKey, extra = {}) {
 
 export function phoneToChatId(rawPhone) {
   let digits = String(rawPhone || '').replace(/\D/g, '');
+  // Com + ou 00 à frente, o número já traz o código do país.
+  const international = /^\D*(\+|00)/.test(String(rawPhone || ''));
   if (digits.startsWith('00')) digits = digits.slice(2);
-  if ((digits.length === 10 || digits.length === 11) && !digits.startsWith('55')) digits = '55' + digits;
+  if (!international && (digits.length === 10 || digits.length === 11) && !digits.startsWith('55')) digits = '55' + digits;
   if (!digits || digits.length < 10) throw Object.assign(new Error('Número de WhatsApp inválido. Informe com DDI e DDD.'), { status: 400 });
   return `${digits}@c.us`;
 }
