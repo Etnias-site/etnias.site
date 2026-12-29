@@ -123,9 +123,9 @@ export function usernameCheck(state, account, raw) {
   const username = String(raw || '').trim().replace(/^@+/, '').toLowerCase();
   if (!/^[a-z0-9][a-z0-9._]{2,23}$/.test(username) || /[._]{2}/.test(username) || /[._]$/.test(username)) return { ok: false, reason: 'Use de 3 a 24 caracteres: letras, números, ponto ou _ (sem repetir símbolos nem terminar com eles).' };
   if (account && username === account.username) return { ok: false, reason: 'Este já é o seu @.' };
-  // Os @ da administração (OPY_ADMIN_USERNAMES) são sempre reservados: só ficam com um as contas que já o têm.
-  if (RESERVED.has(username) || staffUsernames().includes(username)) return { ok: false, reason: 'Este @ é reservado.' };
-  if ((state.accounts || []).some(a => a.username === username && a.id !== account?.id)) return { ok: false, reason: 'Este @ já está em uso.' };
+  if (RESERVED.has(username)) return { ok: false, reason: 'Este @ é reservado.' };
+  // Os @ da administração (OPY_ADMIN_USERNAMES) contam sempre como ocupados: só ficam com um as contas que já o têm.
+  if (staffUsernames().includes(username) || (state.accounts || []).some(a => a.username === username && a.id !== account?.id)) return { ok: false, reason: 'Este @ já está em uso.' };
   const held = (state.usernameHistory || []).find(h => h.username === username && h.accountId !== account?.id && h.changedAt + USERNAME_HOLD_DAYS * DAY > Date.now());
   if (held) return { ok: false, reason: 'Este @ foi usado há pouco e está reservado.' };
   return { ok: true, username };
