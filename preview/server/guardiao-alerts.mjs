@@ -36,16 +36,33 @@ function isGeneralRole(gestor) {
 
 function matchesTerritory(gestor, denuncia, routing) {
   if (isGeneralRole(gestor)) return true;
+
+  const status = routing?.roteamentoStatus || denuncia?.roteamentoStatus || '';
+  if (status && status !== 'encaminhada_povo') return false;
+
   const terraId = routing?.terraId || denuncia?.terraId || '';
   const povoId = routing?.povoId || denuncia?.povoId || '';
   const orgId = denuncia?.organizacaoId || '';
+  const gestorTerras = Array.isArray(gestor.territoriosIds) ? gestor.territoriosIds.filter(Boolean) : [];
 
-  if (orgId && gestor.organizacaoId && gestor.organizacaoId === orgId) return true;
-  if (terraId && Array.isArray(gestor.territoriosIds) && gestor.territoriosIds.includes(terraId)) return true;
-  if (povoId && gestor.povoId && gestor.povoId === povoId) {
-    if (!Array.isArray(gestor.territoriosIds) || gestor.territoriosIds.length === 0) return true;
-    if (terraId && gestor.territoriosIds.includes(terraId)) return true;
+  // Sem território e sem organização identificados, apenas Admin Geral recebe o alerta.
+  if (!terraId && !orgId) return false;
+
+  if (orgId && gestor.organizacaoId && gestor.organizacaoId === orgId) {
+    if (gestorTerras.length > 0) {
+      return !!terraId && gestorTerras.includes(terraId);
+    }
+    return true;
   }
+
+  if (terraId && gestorTerras.length > 0) {
+    return gestorTerras.includes(terraId);
+  }
+
+  if (terraId && povoId && gestor.povoId && gestor.povoId === povoId && gestorTerras.length === 0) {
+    return true;
+  }
+
   return false;
 }
 
