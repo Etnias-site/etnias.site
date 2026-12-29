@@ -443,8 +443,15 @@ function create(container, opts = {}) {
     return `${haStr} ha (${kmStr} km²)`;
   }
 
+  let polygonUndoStack = [];
+  function pushPolygonUndo() {
+    polygonUndoStack.push(polygonPts.map(p => [p[0], p[1]]));
+    if (polygonUndoStack.length > 20) polygonUndoStack.shift();
+  }
+
   function scalePolygon(factor) {
     if (polygonPts.length < 3 || !Number.isFinite(factor) || factor <= 0) return;
+    pushPolygonUndo();
     const cLat = polygonPts.reduce((s, p) => s + p[0], 0) / polygonPts.length;
     const cLng = polygonPts.reduce((s, p) => s + p[1], 0) / polygonPts.length;
     polygonPts = polygonPts.map(([la, ln]) => [
@@ -455,8 +462,28 @@ function create(container, opts = {}) {
     opts.onPolygonChange?.(polygonPts.slice());
   }
 
+  function smoothPolygon() {
+    if (polygonPts.length < 3) return false;
+    if (polygonPts.length >= 120) return false;
+    pushPolygonUndo();
+    const next = [];
+    const n = polygonPts.length;
+    for (let i = 0; i < n; i++) {
+      const [la1, ln1] = polygonPts[i];
+      const [la2, ln2] = polygonPts[(i + 1) % n];
+      next.push([0.75 * la1 + 0.25 * la2, 0.75 * ln1 + 0.25 * ln2]);
+      next.push([0.25 * la1 + 0.75 * la2, 0.25 * ln1 + 0.75 * ln2]);
+    }
+    polygonPts = next;
+    selectedVertexIdx = -1;
+    drawAuthorLayer();
+    opts.onPolygonChange?.(polygonPts.slice());
+    return true;
+  }
+
   function removeSelectedVertex() {
     if (selectedVertexIdx < 0 || selectedVertexIdx >= polygonPts.length) return false;
+    pushPolygonUndo();
     polygonPts = polygonPts.filter((_, i) => i !== selectedVertexIdx);
     selectedVertexIdx = -1;
     drawAuthorLayer();
@@ -1235,14 +1262,19 @@ function create(container, opts = {}) {
       const areaTxt = formatPolygonArea(polygonPts);
       fsStatus.textContent = `📐 ${polygonPts.length} vértice(s)${areaTxt ? ` · ${areaTxt}` : ''} · Arraste os pontos ou "+" para ajustar`;
       fsActs.append(
+        mkFsBtn('〰 Suavizar curvas', '', () => smoothPolygon()),
         mkFsBtn('➖ -10%', '', () => scalePolygon(0.9)),
         mkFsBtn('➕ +10%', '', () => scalePolygon(1.1)),
         ...(selectedVertexIdx >= 0 && selectedVertexIdx < polygonPts.length
-          ? [mkFsBtn(`🗑 Remover #${selectedVertexIdx + 1}`, 'is-danger', () => removeSelectedVertex())]
+          ? [mkFsBtn(`🗑 Remover ponto`, 'is-danger', () => removeSelectedVertex())]
           : []),
         mkFsBtn('↩ Desfazer', '', () => {
-          if (!polygonPts.length) return;
-          polygonPts = polygonPts.slice(0, -1);
+          if (polygonUndoStack.length) {
+            polygonPts = polygonUndoStack.pop();
+          } else {
+            if (!polygonPts.length) return;
+            polygonPts = polygonPts.slice(0, -1);
+          }
           if (selectedVertexIdx >= polygonPts.length) selectedVertexIdx = -1;
           drawAuthorLayer();
           opts.onPolygonChange?.(polygonPts.slice());
@@ -1383,7 +1415,7 @@ function create(container, opts = {}) {
     const k = 1 / Math.max(1, z);
     const pinScale = isPlanet()
       ? Math.max(0.76, Math.min(1.12, Math.pow(z, 0.08)))
-      : Math.max(0.04, Math.min(1.05, Math.pow(k, 0.82)));
+      : Math.max(0.0005, Math.min(1.05, k));
     svg.style.setProperty('--gm-k', String(k));
     svg.style.setProperty('--gm-pin-s', String(pinScale));
 
@@ -1955,12 +1987,9 @@ function create(container, opts = {}) {
           const mGrp = svgEl('g', { class: 'gm-pin-scaled', transform: `translate(${mx.toFixed(1)},${my.toFixed(1)})` });
           const mIn = svgEl('g', { class: 'gm-pin-inner gm-poly-mid-hit gm-interactive', 'data-mid-idx': String(i) });
           mIn.append(
-            svgEl('circle', { r: 11, fill: 'transparent' }),
-            svgEl('circle', { r: 3.7, fill: '#fff', 'fill-opacity': '0.92', stroke: polygonColor, 'stroke-width': 1.2, 'pointer-events': 'none' })
+            svgEl('circle', { r: 10, fill: 'transparent' }),
+            svgEl('circle', { r: 2.6, fill: '#fff', 'fill-opacity': '0.95', stroke: polygonColor, 'stroke-width': 1.1, 'pointer-events': 'none' })
           );
-          const plus = svgEl('text', { x: 0, y: 2.0, 'text-anchor': 'middle', fill: polygonColor, 'font-size': '6.2', 'font-weight': '900', 'pointer-events': 'none' });
-          plus.textContent = '+';
-          mIn.append(plus);
           mGrp.append(mIn);
           gAuthor.append(mGrp);
         }
@@ -1971,12 +2000,9 @@ function create(container, opts = {}) {
         const grp = svgEl('g', { class: 'gm-pin-scaled', transform: `translate(${x.toFixed(1)},${y.toFixed(1)})` });
         const inner = svgEl('g', { class: 'gm-pin-inner gm-poly-vtx-hit gm-interactive', 'data-vtx-idx': String(i) });
         inner.append(
-          svgEl('circle', { r: 13, fill: 'transparent' }),
-          svgEl('circle', { r: isSel ? 6.0 : 4.8, fill: isSel ? '#f59e0b' : polygonColor, stroke: '#fff', 'stroke-width': isSel ? 2 : 1.4, 'pointer-events': 'none' })
+          svgEl('circle', { r: 12, fill: 'transparent' }),
+          svgEl('circle', { r: isSel ? 5.2 : 3.8, fill: isSel ? '#f59e0b' : polygonColor, stroke: '#fff', 'stroke-width': isSel ? 1.8 : 1.3, 'pointer-events': 'none' })
         );
-        const t = svgEl('text', { x: 0, y: 2.1, 'text-anchor': 'middle', class: 'gm-vertex-txt', 'font-size': '6.2', 'font-weight': '800', 'pointer-events': 'none' });
-        t.textContent = String(i + 1);
-        inner.append(t);
         grp.append(inner);
         gAuthor.append(grp);
       });
@@ -2863,9 +2889,16 @@ function create(container, opts = {}) {
       if (dashed !== undefined) polygonDashed = !!dashed;
       drawAuthorLayer();
     },
-    undoPolygonPoint() { polygonPts = polygonPts.slice(0, -1); if (selectedVertexIdx >= polygonPts.length) selectedVertexIdx = -1; drawAuthorLayer(); opts.onPolygonChange?.(polygonPts.slice()); },
-    clearPolygon() { polygonPts = []; selectedVertexIdx = -1; drawAuthorLayer(); opts.onPolygonChange?.([]); },
+    undoPolygonPoint() {
+      if (polygonUndoStack.length) polygonPts = polygonUndoStack.pop();
+      else polygonPts = polygonPts.slice(0, -1);
+      if (selectedVertexIdx >= polygonPts.length) selectedVertexIdx = -1;
+      drawAuthorLayer();
+      opts.onPolygonChange?.(polygonPts.slice());
+    },
+    clearPolygon() { pushPolygonUndo(); polygonPts = []; selectedVertexIdx = -1; drawAuthorLayer(); opts.onPolygonChange?.([]); },
     scalePolygon,
+    smoothPolygon,
     removeSelectedVertex,
     getSelectedVertex: () => selectedVertexIdx,
     getPolygonAreaKm2: () => polygonAreaKm2(polygonPts),

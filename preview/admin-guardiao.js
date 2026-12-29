@@ -820,24 +820,16 @@
       const form = el('form', undefined, 'gf-form');
       const grid = el('div', undefined, 'gf-form-grid');
 
-      const lUser = el('label', 'Usuário vinculado ao Etnias (@usuário ou e-mail) *');
+      const lUser = el('label', 'Usuário vinculado ao Etnias (busque por nome ou @usuário) *');
       const iUser = el('input');
       iUser.type = 'text';
       iUser.required = true;
-      iUser.placeholder = 'Ex.: @cacique ou usuario@etnias.site';
+      iUser.autocomplete = 'off';
+      iUser.placeholder = 'Digite nome ou @usuário para buscar…';
       iUser.value = cur.username ? `@${cur.username}` : (cur.userId || '');
-      iUser.setAttribute('list', 'gf-accounts-datalist');
-      lUser.append(iUser);
-
-      const dl = el('datalist');
-      dl.id = 'gf-accounts-datalist';
-      accounts.forEach(a => {
-        const o = el('option');
-        o.value = a.username ? `@${a.username}` : a.id;
-        o.textContent = `${a.name}${a.povo ? ` · ${a.povo}` : ''}`;
-        dl.append(o);
-      });
-      lUser.append(dl);
+      const sugList = el('div');
+      sugList.style.cssText = 'display:none;max-height:180px;overflow:auto;border:1px solid var(--color-border-subtle,#d7dfd9);border-radius:10px;background:var(--color-surface,#fff);margin-top:4px;padding:4px';
+      lUser.append(iUser, sugList);
 
       const lNome = el('label', 'Nome completo *');
       const iNome = el('input');
@@ -847,6 +839,36 @@
       iNome.placeholder = 'Nome da liderança ou moderador';
       lNome.append(iNome);
 
+      const paintUserSuggestions = () => {
+        const raw = iUser.value.trim();
+        const q = raw.replace(/^@/, '').toLowerCase();
+        if (!q || q.length < 2) { sugList.style.display = 'none'; sugList.replaceChildren(); return; }
+        const hits = [];
+        for (let i = 0; i < accounts.length && hits.length < 25; i++) {
+          const a = accounts[i];
+          const u = (a.username || '').toLowerCase();
+          const n = (a.name || '').toLowerCase();
+          if (u.includes(q) || n.includes(q) || a.id === raw) hits.push(a);
+        }
+        sugList.replaceChildren();
+        if (!hits.length) { sugList.style.display = 'none'; return; }
+        hits.forEach(a => {
+          const b = el('button', `${a.name || 'Sem nome'} (${a.username ? '@' + a.username : a.id})${a.povo ? ' · ' + a.povo : ''}`, 'adm-btn');
+          b.type = 'button';
+          b.style.cssText = 'display:block;width:100%;text-align:left;margin:2px 0;padding:6px 10px;font-size:13px';
+          b.onclick = () => {
+            iUser.value = a.username ? `@${a.username}` : a.id;
+            if (!iNome.value.trim() || iNome.dataset.autoFilled === '1') {
+              iNome.value = a.name || '';
+              iNome.dataset.autoFilled = '1';
+            }
+            sugList.style.display = 'none';
+          };
+          sugList.append(b);
+        });
+        sugList.style.display = 'block';
+      };
+      iUser.oninput = paintUserSuggestions;
       iUser.onchange = () => {
         const q = iUser.value.trim().replace(/^@/, '').toLowerCase();
         const match = accounts.find(a => (a.username || '').toLowerCase() === q || a.id === iUser.value.trim());
@@ -1177,10 +1199,13 @@
       };
       polyBar.append(
         btn('⛶ Tela cheia para demarcar', () => polyMap?.toggleFullscreen?.(), 'is-primary'),
+        btn('〰 Suavizar curvas', () => {
+          if (!polyMap?.smoothPolygon?.()) toast('Marque pelo menos 3 pontos (máx. 120) para suavizar curvas.', true);
+        }),
         btn('➖ Menor (-10%)', () => polyMap?.scalePolygon?.(0.9)),
         btn('➕ Maior (+10%)', () => polyMap?.scalePolygon?.(1.1)),
         btn('🗑 Remover ponto', () => {
-          if (!polyMap?.removeSelectedVertex?.()) toast('Toque primeiro em um ponto numerado no mapa para removê-lo.', true);
+          if (!polyMap?.removeSelectedVertex?.()) toast('Toque primeiro em um ponto no mapa para removê-lo.', true);
         }),
         btn('↩ Desfazer último', () => {
           if (polyMap) polyMap.undoPolygonPoint();
