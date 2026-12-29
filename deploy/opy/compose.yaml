@@ -53,6 +53,19 @@ services:
       OPY_RT_INLINE_WORKER: ${OPY_RT_INLINE_WORKER:-}
       OPY_RT_MAX_RETRIES: ${OPY_RT_MAX_RETRIES:-5}
       OPY_RT_CALL_SIGNAL_TTL_MS: ${OPY_RT_CALL_SIGNAL_TTL_MS:-15000}
+      # Recuperação de senha e alertas externos: WhatsApp gratuito (WAHA), e-mail (Brevo) e/ou Meta Cloud API.
+      OPY_WHATSAPP_WAHA_URL: ${OPY_WHATSAPP_WAHA_URL:-http://waha:3000}
+      OPY_WHATSAPP_WAHA_KEY: ${OPY_WHATSAPP_WAHA_KEY:-}
+      OPY_WHATSAPP_WAHA_SESSION: ${OPY_WHATSAPP_WAHA_SESSION:-default}
+      OPY_WHATSAPP_TOKEN: ${OPY_WHATSAPP_TOKEN:-}
+      OPY_WHATSAPP_PHONE_ID: ${OPY_WHATSAPP_PHONE_ID:-}
+      OPY_WHATSAPP_AUTH_TEMPLATE: ${OPY_WHATSAPP_AUTH_TEMPLATE:-}
+      OPY_WHATSAPP_AUTH_LANG: ${OPY_WHATSAPP_AUTH_LANG:-pt_BR}
+      OPY_BREVO_API_KEY: ${OPY_BREVO_API_KEY:-}
+      OPY_EMAIL_FROM: ${OPY_EMAIL_FROM:-}
+      OPY_EMAIL_FROM_NAME: ${OPY_EMAIL_FROM_NAME:-Etnias}
+      OPY_CODE_WEBHOOK_URL: ${OPY_CODE_WEBHOOK_URL:-}
+      OPY_CODE_WEBHOOK_TOKEN: ${OPY_CODE_WEBHOOK_TOKEN:-}
       # Onda 1 + Onda 3 desempenho: proxy Caddy zstd/gzip e persistência incremental SQLite WAL (`sqlite` ou `json`).
       OPY_STORAGE_ENGINE: ${OPY_STORAGE_ENGINE:-sqlite}
       OPY_BEHIND_PROXY: ${OPY_BEHIND_PROXY:-1}
@@ -276,6 +289,23 @@ services:
       PUSHER_APP_CLUSTER: ${PUSHER_APP_CLUSTER:-sa1}
       OPY_REDIS_URL: ${OPY_REDIS_URL:-}
       OPY_RT_MAX_RETRIES: ${OPY_RT_MAX_RETRIES:-3}
+  waha:
+    # Gateway gratuito de WhatsApp (WAHA Core) na rede interna: pareamento por QR Code no Painel Admin.
+    # Sem porta pública exposta; apenas o serviço opy acessa em http://waha:3000.
+    image: devlikeapro/waha:latest
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 256
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: ${OPY_WHATSAPP_WAHA_ENGINE:-NOWEB}
+      WHATSAPP_API_KEY: ${OPY_WHATSAPP_WAHA_KEY:-}
+      WAHA_PRINT_QR: "false"
+      TZ: America/Sao_Paulo
+    networks: [default]
+    volumes:
+      - waha-sessions:/app/.sessions
   live:
     # Servidor de vídeo ao vivo (WebRTC). Só a porta de mídia é pública; a sinalização entra pelo app. Config: mediamtx.yml.
     image: bluenviron/mediamtx:1.21.3@sha256:59e43552f3be43695b70c19424dc2a42fcec18075f88d91561a24ac5d70a586c
@@ -315,3 +345,4 @@ volumes:
   opy-data:
   live-recordings:
   redis-data:
+  waha-sessions:
