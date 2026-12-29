@@ -1,5 +1,5 @@
 const { chromium } = require('playwright');
-const assert=require('node:assert/strict');// E2E de idiomas: navegador em espanhol, troca para inglês salva na conta e painel de traduções (rode com OPY_ADMIN_USERNAMES=chefe).
+const assert=require('node:assert/strict');// E2E de idiomas: navegador em espanhol, troca para inglês salva na conta e painel de traduções (crie antes a conta chefe, senha Test-only-2026, e rode com OPY_ADMIN_USERNAMES=chefe).
 const base=process.env.OPY_PREVIEW_URL||'http://127.0.0.1:8117',out=process.env.SHOTS_DIR||require('node:os').tmpdir();
 (async()=>{const b=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
  const errs=[];
@@ -9,7 +9,7 @@ const base=process.env.OPY_PREVIEW_URL||'http://127.0.0.1:8117',out=process.env.
  const txt=await pa.locator('body').innerText();assert.ok(!/Criar conta/.test(txt),'tela de entrar traduzida');
  // Conta com chefe (admin) em inglês
  const ctx=await b.newContext({viewport:{width:1440,height:900}});
- await ctx.request.post(base+'/api/community',{headers:{origin:base},data:{acceptTerms: true, action: 'register',name:'Chefe Teste',username:'chefe',password:'Test-only-2026',googleKey:'chefe@example.com',phone:'11912345678'}});
+ assert.equal((await ctx.request.post(base+'/api/community',{headers:{origin:base},data:{action:'login',username:'chefe',password:'Test-only-2026'}})).status(),200,'a conta chefe já tem de existir');
  const p=await ctx.newPage();p.on('pageerror',e=>errs.push(e.message));await p.goto(base+'/');await p.waitForTimeout(1200);
  await p.locator('.opy-sidebar .opy-locale select').first().selectOption('en');await p.waitForLoadState('load');await p.waitForTimeout(1500);
  await p.screenshot({path:out+'/i18n-feed-en.png'});

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initialState } from '../../preview/server/store.mjs';
 import { adminAction, adminView, feedCampaignsFor } from '../../preview/server/admin.mjs';
-import { startServer } from './helpers-server.mjs';
+import { startServer, seedComConta } from './helpers-server.mjs';
 
 const env = { OPY_ADMIN_USERNAMES: 'cacique' };
 const mk = (id, username, extra = {}) => ({ id, username, name: username, createdAt: 1000, ...extra });
@@ -76,9 +76,9 @@ test('servidor: filtros Textos/Menções (text) e Arquivados/Áudio (archive_aud
     { id: 'p-photo', authorId: legacyAuthorId, author: 'Tainá', text: 'Foto recente #arte', createdAt: now - 20000, audience: 'public', origin: 'preview', image: '/preview/foto.jpg', comments: [] }
   ];
 
-  const s = await startServer({ env: { OPY_ADMIN_USERNAMES: 'cacique' }, seed });
+  const s = await startServer({ env: { OPY_ADMIN_USERNAMES: 'cacique' }, seed: seedComConta(seed, 'cacique', 'Senha-forte-2026') });
   try {
-    const regAdmin = await s.api({ acceptTerms: true, action: 'register', username: 'cacique', name: 'Cacique', password: 'Senha-forte-2026', googleKey: 'cacique@example.com', phone: '11999990001' });
+    const regAdmin = await s.api({ action: 'login', username: 'cacique', password: 'Senha-forte-2026' });
     assert.equal(regAdmin.status, 200);
     const cookie = regAdmin.cookie;
 

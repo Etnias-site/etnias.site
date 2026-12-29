@@ -6,7 +6,7 @@ import { communityAction, projectCommunities } from '../../preview/server/commun
 import { pageAction, pageView } from '../../preview/server/pages.mjs';
 import { conexaoAction } from '../../preview/server/conexao.mjs';
 import { chatAction, chatSnapshot } from '../../preview/server/chat.mjs';
-import { startServer } from './helpers-server.mjs';
+import { startServer, seedComConta } from './helpers-server.mjs';
 
 const env = { OPY_ADMIN_USERNAMES: 'cacique' };
 const key = a => `id:${a.id}`;
@@ -187,9 +187,9 @@ test('conexão e isolamento de bloqueios: sala coletiva funciona mesmo com bloqu
 test('servidor HTTP: /api/community retorna chatKey em page_chat e conexao_group_chat e respeita chatEnabled', async () => {
   const seed = initialState();
   seed.opyPagesConfig = { settings: { requireApproval: false, autoApproveAdmins: true, maxPagesPerUser: 5 }, categories: [] };
-  const s = await startServer({ env, seed });
+  const s = await startServer({ env, seed: seedComConta(seed, 'cacique', 'Senha-forte-2026') });
   try {
-    const reg = await s.api({ acceptTerms: true, action: 'register', username: 'cacique', name: 'Cacique', password: 'Senha-forte-2026', googleKey: 'cacique@example.com', phone: '11999990001' });
+    const reg = await s.api({ action: 'login', username: 'cacique', password: 'Senha-forte-2026' });
     assert.equal(reg.status, 200);
     const cookie = reg.cookie;
 

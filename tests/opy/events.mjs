@@ -23,7 +23,7 @@ import { pageAction, pageView, allPageEvents } from '../../preview/server/pages.
 import { opyPagesAdminAction } from '../../preview/server/opy-pages-admin.mjs';
 import { chatAction, chatSnapshot } from '../../preview/server/chat.mjs';
 import { rbacAction } from '../../preview/server/rbac.mjs';
-import { startServer } from './helpers-server.mjs';
+import { startServer, seedComConta } from './helpers-server.mjs';
 
 const env = { OPY_ADMIN_USERNAMES: 'cacique' };
 const keyOf = a => `id:${a.id}`;
@@ -309,9 +309,9 @@ test('eventos: Maracá notifica reagendamento/aviso/cancelamento, chat do evento
 });
 
 test('eventos HTTP E2E (/api/community): criação, aprovação Maloca, inscrição QR e check-in', async () => {
-  const srv = await startServer({ env: { OPY_ADMIN_USERNAMES: 'admin_ev' } });
+  const srv = await startServer({ env: { OPY_ADMIN_USERNAMES: 'admin_ev' }, seed: seedComConta(initialState(), 'admin_ev', 'SenhaForte123!') });
   try {
-    const regAdmin = await srv.api({ action: 'register', name: 'Admin Eventos', username: 'admin_ev', googleKey: 'adminev@etnias.test', password: 'SenhaForte123!', acceptTerms: true });
+    const regAdmin = await srv.api({ action: 'login', username: 'admin_ev', password: 'SenhaForte123!' });
     assert.equal(regAdmin.status, 200);
 
     const regOrg = await srv.api({ action: 'register', name: 'Org Eventos', username: 'org_ev', googleKey: 'orgev@etnias.test', password: 'SenhaForte123!', acceptTerms: true });

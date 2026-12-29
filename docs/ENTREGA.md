@@ -34,7 +34,7 @@ A frase do `segredos.tar.enc` vai por outro canal (ligação ou pessoalmente). *
 
 **Segredos do servidor (`/srv/casa-opy/deploy/opy/.env`):** ficam na VPS; com o acesso SSH ele lê direto lá. Na passagem, troque `OPY_SESSION_SECRET` (isso desloga todo mundo uma vez) e as chaves de API que só você conhece.
 
-**Admins do Centro de gestão:** `OPY_ADMIN_USERNAMES` no `.env` da VPS; inclua o @ dele.
+**Admins do Centro de gestão:** `OPY_ADMIN_IDS` no `.env` da VPS; ele cria a conta primeiro e você inclui o ID dela (`me.id` na resposta de `/api/community`, com a sessão dele).
 
 ## 4. Como o projeto funciona (para ele começar)
 

@@ -20,7 +20,7 @@ import { jobsAdminAction, jobsAdminView } from '../../preview/server/jobs-admin.
 import { pageAction, pageView } from '../../preview/server/pages.mjs';
 import { opyPagesAdminAction } from '../../preview/server/opy-pages-admin.mjs';
 import { rbacAction } from '../../preview/server/rbac.mjs';
-import { startServer } from './helpers-server.mjs';
+import { startServer, seedComConta } from './helpers-server.mjs';
 
 const env = { OPY_ADMIN_USERNAMES: 'cacique' };
 const mkAcc = (id, username, name, extra = {}) => ({
@@ -250,9 +250,9 @@ test('empregos: integração Página do OPY, aprovação Maloca (§10.1), candid
 });
 
 test('empregos HTTP E2E (/api/community): criação, aprovação, candidatura com PDF, download protegido e encerramento', async () => {
-  const srv = await startServer({ env: { OPY_ADMIN_USERNAMES: 'adm_jb' } });
+  const srv = await startServer({ env: { OPY_ADMIN_USERNAMES: 'adm_jb' }, seed: seedComConta(initialState(), 'adm_jb', 'SenhaForte123!') });
   try {
-    const adm = await srv.api({ action: 'register', name: 'Admin Empregos', username: 'adm_jb', googleKey: 'admjb@etnias.test', password: 'SenhaForte123!', acceptTerms: true });
+    const adm = await srv.api({ action: 'login', username: 'adm_jb', password: 'SenhaForte123!' });
     const emp = await srv.api({ action: 'register', name: 'Empresa E2E', username: 'emp_jb', googleKey: 'empjb@etnias.test', password: 'SenhaForte123!', acceptTerms: true });
     const cand = await srv.api({ action: 'register', name: 'Cand E2E', username: 'cand_jb', googleKey: 'candjb@etnias.test', password: 'SenhaForte123!', acceptTerms: true });
     const other = await srv.api({ action: 'register', name: 'Curioso E2E', username: 'other_jb', googleKey: 'otherjb@etnias.test', password: 'SenhaForte123!', acceptTerms: true });

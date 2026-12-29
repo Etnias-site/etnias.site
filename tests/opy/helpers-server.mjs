@@ -4,8 +4,12 @@ import { mkdtemp, writeFile, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import net from 'node:net';
+import { randomUUID } from 'node:crypto';
+import { hashPassword } from '../../preview/server/session.mjs';
 import { createSqliteStore } from '../../preview/server/sqlite-store.mjs';
 export async function freePort() { return new Promise(r => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); }); }
+// Dados iniciais com uma conta pronta para entrar: um @ da administração (OPY_ADMIN_USERNAMES) não se cadastra, já tem de existir.
+export const seedComConta = (seed, username, password) => ({ ...seed, accounts: [...(seed.accounts || []), { id: randomUUID(), username, name: username, password: hashPassword(password), createdAt: Date.now() }] });
 export async function startServer({ env = {}, seed } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'opy-test-'));
   if (seed) await writeFile(join(dir, 'community.json'), JSON.stringify(seed));

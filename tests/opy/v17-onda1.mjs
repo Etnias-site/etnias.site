@@ -10,7 +10,6 @@ import { scryptSync, randomBytes } from 'node:crypto';
 const dataDir = mkdtempSync(join(tmpdir(), 'opy-v17-test-'));
 process.env.OPY_LOCAL_DATA_DIR = dataDir;
 process.env.OPY_SESSION_SECRET = 'a'.repeat(48);
-process.env.OPY_ADMIN_USERNAMES = 'admin_teste';
 process.env.OPY_REGISTER_PER_HOUR = '5';
 delete process.env.VERCEL;
 
@@ -86,6 +85,7 @@ test('CADASTRO-002, 004, 008 + LGPD: termos obrigatórios, cadastro BR/internaci
     }
   });
   assert.equal(rAdmin.status, 200);
+  process.env.OPY_ADMIN_USERNAMES = 'admin_teste'; // depois do cadastro: um @ da lista não se cadastra
   assert.equal(rAdmin.json.me.phone, '+5511911112222');
   assert.equal(rAdmin.json.me.country, 'BR');
   assert.equal(rAdmin.json.me.primaryLanguage, 'Português');
