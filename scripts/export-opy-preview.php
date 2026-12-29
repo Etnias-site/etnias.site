@@ -53,6 +53,13 @@ if (!is_dir($emogismoDest)) mkdir($emogismoDest, 0755, true);
 foreach (glob($root . '/public_html/assets/opy/icons/emogismo/*.png') as $file) {
     copy($file, $emogismoDest . '/' . basename($file));
 }
+if (is_dir($root . '/public_html/assets/opy/docs')) {
+    $docsDest = $destination . '/assets/opy/docs';
+    if (!is_dir($docsDest)) mkdir($docsDest, 0755, true);
+    foreach (glob($root . '/public_html/assets/opy/docs/*.pdf') as $file) {
+        copy($file, $docsDest . '/' . basename($file));
+    }
+}
 // UTAC 042.1: o /entrar/ carrega o bundle de entrada (preview/entrar.js e preview/entrar.css, gerados por
 // scripts/gerar-entrar-bundle.mjs e versionados) em vez do preview.js/preview.css inteiros. Sem eles a tela de login
 // ficaria sem script e sem estilo: o build para aqui.

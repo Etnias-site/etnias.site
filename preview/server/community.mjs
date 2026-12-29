@@ -123,7 +123,7 @@ import {
   guardiaoPostLiberado,
   guardiaoMapTile
 } from './guardiao.mjs';
-import { dispatchGuardiaoDenunciaAlerts } from './guardiao-alerts.mjs';
+import { dispatchGuardiaoDenunciaAlerts, sendGuardiaoWhatsApp } from './guardiao-alerts.mjs';
 import { biomasActions, biomasAction, biomasView } from './biomas.mjs';
 import {
   fotogravosActions,
@@ -2742,18 +2742,38 @@ export default async function handler(req, res) {
     if (guardiaoAdminActions.includes(body.action)) {
       const reqParams = new URL(req.url, 'http://local').searchParams;
       const acc = data.accounts.find(a => a.id === activeMe.id);
+      let inviteResult = null;
+      if (guardiaoAdminResult?.inviteDispatch) {
+        const inv = guardiaoAdminResult.inviteDispatch;
+        let sentViaServer = false, provider = 'wa_me', sendError = '';
+        try {
+          const r = await sendGuardiaoWhatsApp({ toPhone: inv.toPhone, text: inv.text }, { env: process.env });
+          if (r?.ok) { sentViaServer = true; provider = r.provider || 'waha'; }
+        } catch (err) {
+          sendError = String(err?.message || err || '');
+        }
+        inviteResult = {
+          inviteId: inv.inviteId,
+          sentViaServer,
+          provider,
+          sendError,
+          waMeUrl: inv.waMeUrl,
+          message: inv.text,
+          pdfLinks: inv.pdfLinks
+        };
+      }
       if (reqParams.get('view') === 'admin') {
         const adm = adminView(data, acc, reqParams);
         if (adm?.guardiaoAdmin) applyGuardiaoVault(adm.guardiaoAdmin, session, acc);
-        return res.end(JSON.stringify(adm));
+        return res.end(JSON.stringify({ ...adm, ...(inviteResult ? { inviteResult } : {}) }));
       }
       if (reqParams.get('view') === 'guardiao_admin') {
         const ga = guardiaoAdminView(data, acc);
         if (ga) applyGuardiaoVault(ga, session, acc);
-        return res.end(JSON.stringify({ ok: true, guardiaoAdmin: ga, role: ga?.roleInfo?.role || 'guardiao', viewer: acc ? { name: acc.name } : null }));
+        return res.end(JSON.stringify({ ok: true, guardiaoAdmin: ga, role: ga?.roleInfo?.role || 'guardiao', viewer: acc ? { name: acc.name } : null, ...(inviteResult ? { inviteResult } : {}) }));
       }
       applyCofrePagina(guardiaoAdminResult?.guardiao, session, acc);
-      return res.end(JSON.stringify({ ok: true, ...guardiaoAdminResult }));
+      return res.end(JSON.stringify({ ok: true, ...guardiaoAdminResult, ...(inviteResult ? { inviteResult } : {}) }));
     }
     if (adminActions.includes(body.action)) {
       const reqParams = new URL(req.url, 'http://local').searchParams;

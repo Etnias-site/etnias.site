@@ -674,6 +674,141 @@
         permissoes: { aceitarDenuncia: true, rejeitarDenuncia: true, solicitarInfo: true, analisarDenuncia: true, encaminharDenuncia: true }
       };
 
+      // Card: Convidar Liderança pelo WhatsApp (envia PDF + texto + link de retorno para o WhatsApp do Admin)
+      const invCard = el('section', undefined, 'adm-card');
+      const invHead = el('div', undefined, 'adm-card-head');
+      invHead.append(el('h3', '📲 Convidar Liderança para Cadastro (WhatsApp + PDF)'));
+      invCard.append(
+        invHead,
+        el('p', 'Informe o WhatsApp da liderança, escolha o PDF oficial e clique em Enviar. O convite vai com o PDF e um link pronto para a liderança devolver os dados direto no seu WhatsApp para você cadastrar aqui.', 'adm-muted')
+      );
+      const invForm = el('form', undefined, 'gf-form');
+      const invGrid = el('div', undefined, 'gf-form-grid');
+
+      const lInvPhone = el('label', 'WhatsApp da liderança (com DDD) *');
+      const iInvPhone = el('input');
+      iInvPhone.type = 'tel'; iInvPhone.required = true; iInvPhone.placeholder = 'Ex.: (91) 98888-7777';
+      lInvPhone.append(iInvPhone);
+
+      const lInvNome = el('label', 'Nome da liderança (opcional)');
+      const iInvNome = el('input');
+      iInvNome.type = 'text'; iInvNome.maxLength = 80; iInvNome.placeholder = 'Ex.: Cacique Aruã';
+      lInvNome.append(iInvNome);
+
+      const lInvTerr = el('label', 'Povo / Território / Comunidade (opcional)');
+      const iInvTerr = el('input');
+      iInvTerr.type = 'text'; iInvTerr.maxLength = 100; iInvTerr.placeholder = 'Ex.: TI Turiwara';
+      lInvTerr.append(iInvTerr);
+
+      const lInvPdf = el('label', 'Material em PDF enviado no convite');
+      const sInvPdf = el('select');
+      [
+        ['guia', 'Guia Passo a Passo para Lideranças (PDF)'],
+        ['apresentacao', 'Apresentação Institucional do Guardião (PDF)'],
+        ['abas', 'Mapa Completo de Abas e Botões (PDF)'],
+        ['todos', 'Enviar os 3 PDFs oficiais']
+      ].forEach(([v, t]) => sInvPdf.append(new Option(t, v)));
+      lInvPdf.append(sInvPdf);
+
+      const lInvReply = el('label', 'Seu WhatsApp para receber os dados de volta *');
+      const iInvReply = el('input');
+      iInvReply.type = 'tel'; iInvReply.required = true;
+      iInvReply.value = ga.adminWhatsappDefault || '+5511993252751';
+      iInvReply.placeholder = 'Ex.: +55 (11) 99325-2751';
+      lInvReply.append(iInvReply);
+
+      invGrid.append(lInvPhone, lInvNome, lInvTerr, lInvPdf, lInvReply);
+
+      const lInvDesc = el('label', 'Descrição em texto do convite (editável)');
+      const tInvDesc = el('textarea');
+      tInvDesc.rows = 3; tInvDesc.maxLength = 1200;
+      tInvDesc.value = 'Você está sendo convidado(a) para atuar como Liderança no Guardião da Floresta do Etnias.site, com acesso ao painel exclusivo do seu território, alertas imediatos no WhatsApp e autonomia para proteger sua comunidade.';
+      lInvDesc.append(tInvDesc);
+
+      const invResultSlot = el('div');
+      const invActions = el('div', undefined, 'adm-actions');
+      const invSendBtn = el('button', '📲 Enviar convite no WhatsApp', 'adm-btn is-primary');
+      invSendBtn.type = 'submit';
+      invActions.append(invSendBtn);
+
+      invForm.append(invGrid, lInvDesc, invActions, invResultSlot);
+      invForm.onsubmit = async e => {
+        e.preventDefault();
+        invSendBtn.disabled = true;
+        invResultSlot.replaceChildren();
+        try {
+          const res = await fetch('/api/community?view=admin', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'guardiao_admin_convite_lideranca',
+              phone: iInvPhone.value.trim(),
+              nome: iInvNome.value.trim(),
+              territorio: iInvTerr.value.trim(),
+              pdfKey: sInvPdf.value,
+              replyWhatsapp: iInvReply.value.trim(),
+              descricao: tInvDesc.value.trim()
+            })
+          });
+          const j = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(j.error || 'Não foi possível enviar o convite.');
+          const ir = j.inviteResult || {};
+          const box = el('div', undefined, 'adm-card');
+          box.style.marginTop = '10px';
+          box.append(
+            el('strong', ir.sentViaServer
+              ? '✅ Convite + PDF enviados automaticamente para o WhatsApp da liderança!'
+              : '📲 Convite pronto! Clique abaixo para abrir e enviar pelo seu WhatsApp:')
+          );
+          if (ir.sentViaServer) {
+            box.append(el('p', 'Quando a liderança clicar no link de retorno, os dados preenchidos chegarão direto no WhatsApp informado.', 'adm-muted'));
+          } else {
+            box.append(el('p', 'O WhatsApp automático do servidor não respondeu neste momento — use o botão abaixo para enviar em 1 clique pelo seu WhatsApp com o PDF e a ficha de retorno já preenchidos.', 'adm-muted'));
+          }
+          const row = el('div', undefined, 'adm-actions');
+          if (ir.waMeUrl) {
+            const a = el('a', 'Abrir no WhatsApp (wa.me) ↗', 'adm-btn is-primary');
+            a.href = ir.waMeUrl; a.target = '_blank'; a.rel = 'noopener noreferrer';
+            row.append(a);
+          }
+          if (ir.message) {
+            row.append(btn('Copiar texto + link do PDF', async () => {
+              try { await navigator.clipboard.writeText(ir.message); toast('Texto do convite copiado!'); }
+              catch { window.prompt('Copie o convite:', ir.message); }
+            }));
+          }
+          box.append(row);
+          invResultSlot.replaceChildren(box);
+          toast(ir.sentViaServer ? 'Convite enviado no WhatsApp da liderança!' : 'Convite gerado com sucesso!');
+        } catch (err) {
+          toast(err.message || 'Erro ao enviar convite.', true);
+        } finally {
+          invSendBtn.disabled = false;
+        }
+      };
+      invCard.append(invForm);
+
+      if ((ga.convites || []).length) {
+        const recent = el('div');
+        recent.style.marginTop = '10px';
+        recent.append(el('h4', `Convites recentes (${ga.convites.length})`));
+        const ul = el('ul', undefined, 'pf-facts');
+        ga.convites.slice(0, 8).forEach(c => {
+          const li = el('li');
+          li.append(el('span', `${fmtDate(c.createdAt)} · ${c.nome} (${c.phone})${c.territorio ? ` · ${c.territorio}` : ''} · ${c.pdfLabel} `));
+          if (c.waMeUrl) {
+            const a = el('a', 'Reabrir WhatsApp ↗', 'preview-text-link');
+            a.href = c.waMeUrl; a.target = '_blank'; a.rel = 'noopener noreferrer';
+            li.append(a);
+          }
+          ul.append(li);
+        });
+        recent.append(ul);
+        invCard.append(recent);
+      }
+      wrap.append(invCard);
+
       const formCard = el('section', undefined, 'adm-card');
       const fHead = el('div', undefined, 'adm-card-head');
       fHead.append(el('h3', cur.id

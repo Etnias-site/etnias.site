@@ -119,6 +119,7 @@ export const guardiaoAdminActions = [
   'guardiao_admin_povo_delete',
   'guardiao_admin_gestor_save',
   'guardiao_admin_gestor_status',
+  'guardiao_admin_convite_lideranca',
   ...guardiaoInstitucionalActions
 ];
 
@@ -1533,6 +1534,10 @@ export function guardiaoAdminView(state, viewer, env = process.env, opts = {}) {
     povos: scopedPovos,
     allPovos: roleInfo.isGeneralAdmin ? base.povos : scopedPovos,
     gestores: scopedGestores.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)),
+    convites: (Array.isArray(g.convites) ? g.convites : [])
+      .filter(c => roleInfo.isGeneralAdmin || c.byUserId === viewer.id)
+      .slice(0, 30),
+    adminWhatsappDefault: normalizeAlertWhatsapp(viewer?.phone || '') || '+5511993252751',
     candidateAccounts,
     paginacao: base.paginacao,
     denunciasTotal: base.paginacao.allDenuncias.total,
@@ -2651,6 +2656,86 @@ export function guardiaoAdminAction(state, actor, body, env = process.env, now =
         estadoPosterior: status
       });
       return { gestor: target, guardiao: guardiaoView(state, actor, env) };
+    }
+
+    case 'guardiao_admin_convite_lideranca': {
+      if (!roleInfo.isGeneralAdmin && (roleInfo.role !== 'lideranca' || !roleInfo.isActive || roleInfo.readOnly)) {
+        fail(403, 'Somente a administração central ou lideranças autorizadas podem enviar convites.');
+      }
+      const toPhone = normalizeAlertWhatsapp(body.phone || '');
+      if (!toPhone) fail(400, 'Informe o WhatsApp da liderança com DDD (ex.: (91) 98888-7777).');
+      const nome = clean(body.nome || '', 80, false);
+      const territorio = clean(body.territorio || '', 100, false);
+      const replyRaw = body.replyWhatsapp ? normalizeAlertWhatsapp(body.replyWhatsapp) : (normalizeAlertWhatsapp(actor?.phone || '') || '+5511993252751');
+      const replyDigits = String(replyRaw || '').replace(/\D/g, '');
+      const baseUrl = String(env.OPY_PUBLIC_URL || 'https://etnias.site').replace(/\/+$/, '');
+      const DOCS = {
+        guia: { label: 'Guia Passo a Passo para Lideranças (PDF)', url: `${baseUrl}/assets/opy/docs/Guardiao-da-Floresta-Guia-Liderancas.pdf` },
+        apresentacao: { label: 'Apresentação Institucional do Guardião (PDF)', url: `${baseUrl}/assets/opy/docs/Guardiao-da-Floresta-Apresentacao.pdf` },
+        abas: { label: 'Mapa Completo de Abas e Botões (PDF)', url: `${baseUrl}/assets/opy/docs/Guardiao-da-Floresta-Mapa-de-Abas-e-Botoes.pdf` }
+      };
+      const pdfKey = ['guia', 'apresentacao', 'abas', 'todos'].includes(body.pdfKey) ? body.pdfKey : 'guia';
+      const selectedDocs = pdfKey === 'todos' ? [DOCS.apresentacao, DOCS.guia, DOCS.abas] : [DOCS[pdfKey]];
+      const customDesc = cleanMultiline(body.descricao || '', 1200, false);
+      const defaultDesc = `Olá${nome ? `, ${nome}` : ''}! Você está sendo convidado(a) para atuar como Liderança no *Guardião da Floresta* do *Etnias.site*${territorio ? ` (${territorio})` : ''}, com autonomia para receber alertas no WhatsApp e proteger seu território.`;
+      const replyTemplate = [
+        'Olá! Seguem meus dados para cadastro como Liderança no Guardião da Floresta (Etnias.site):',
+        `• Nome completo: ${nome || ''}`,
+        '• @usuário no Etnias.site: ',
+        '• Povo / Comunidade: ',
+        `• Território / Terra Indígena: ${territorio || ''}`,
+        '• WhatsApp com DDD: ',
+        '• E-mail para alertas: ',
+        '• Função / Organização: '
+      ].join('\n');
+      const replyLink = replyDigits ? `https://wa.me/${replyDigits}?text=${encodeURIComponent(replyTemplate)}` : '';
+      const message = [
+        `🌿 *CONVITE OFICIAL — GUARDIÃO DA FLORESTA (Etnias.site)*`,
+        '',
+        customDesc || defaultDesc,
+        '',
+        '📄 *Material oficial em PDF:*',
+        ...selectedDocs.map(d => `• ${d.label}:\n${d.url}`),
+        '',
+        '📋 *Para ativarmos seu acesso como Liderança, informe os dados abaixo:*',
+        '1. Nome completo',
+        '2. Seu @usuário no Etnias.site (se ainda não tiver conta, crie grátis em https://etnias.site)',
+        '3. Povo / Comunidade',
+        '4. Território / Terra Indígena',
+        '5. WhatsApp com DDD e E-mail para receber alertas territoriais',
+        '6. Função / Organização ou Associação',
+        ...(replyLink ? ['', `📲 *Clique aqui para enviar seus dados direto no nosso WhatsApp:*`, replyLink] : [])
+      ].join('\n');
+      const toDigits = String(toPhone).replace(/\D/g, '');
+      const waMeUrl = `https://wa.me/${toDigits}?text=${encodeURIComponent(message)}`;
+      g.convites ||= [];
+      const convite = {
+        id: randomUUID(),
+        nome: nome || 'Liderança convidada',
+        phone: toPhone,
+        territorio,
+        pdfKey,
+        pdfLabel: selectedDocs.map(d => d.label).join(' + '),
+        replyWhatsapp: replyRaw,
+        byUserId: actor.id,
+        byName: actor.name || '',
+        createdAt: now,
+        deliveryStatus: 'link_gerado',
+        waMeUrl
+      };
+      g.convites.unshift(convite);
+      if (g.convites.length > 100) g.convites.length = 100;
+      appendAudit(state, actor, 'Convite de liderança enviado', `${convite.nome} (${toPhone})`, `${convite.pdfLabel}${territorio ? ` · ${territorio}` : ''}`, now);
+      return {
+        convite,
+        inviteDispatch: {
+          inviteId: convite.id,
+          toPhone,
+          text: message,
+          waMeUrl,
+          pdfLinks: selectedDocs
+        }
+      };
     }
 
     default:
