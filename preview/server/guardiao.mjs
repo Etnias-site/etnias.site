@@ -1537,7 +1537,7 @@ export function guardiaoAdminView(state, viewer, env = process.env, opts = {}) {
     convites: (Array.isArray(g.convites) ? g.convites : [])
       .filter(c => roleInfo.isGeneralAdmin || c.byUserId === viewer.id)
       .slice(0, 30),
-    adminWhatsappDefault: normalizeAlertWhatsapp(viewer?.phone || '') || '+5511993252751',
+    adminWhatsappDefault: (() => { try { return normalizeAlertWhatsapp(viewer?.phone || '') || '+5511993252751'; } catch { return '+5511993252751'; } })(),
     candidateAccounts,
     paginacao: base.paginacao,
     denunciasTotal: base.paginacao.allDenuncias.total,
