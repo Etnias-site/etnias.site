@@ -335,7 +335,10 @@ export function pageView(state, me, id) {
     role,
     canEdit: canEdit(state, page, mine),
     canManageRoles: canEdit(state, page, mine),
+    canManageAdmins: role === 'owner' || isPlatformAdmin(state, mine),
     canEvents: canEvents(state, page, mine),
+    payoutAccount: staff ? (page.store?.payoutAccount || null) : null,
+    payoutCycle: staff ? nextPayoutCycleInfo(now, '1,15') : null,
     canPostOfficial: canPostAsPage(page, mine),
     canPostVisitor: pub && !!page.allowVisitorPosts && !canPostAsPage(page, mine),
     owner: person(state, page.ownerId),
@@ -592,6 +595,10 @@ export function pageAction(state, account, body, upload) {
     case 'page_payout_account_save': {
       const p = findAny();
       if (!canEdit(state, p, account)) fail(403, 'Só quem administra a página pode cadastrar a conta para repasses.');
+      if (body.enableShop === true && cfg.settings.allowShopDefault !== false) {
+        p.shopEnabled = true;
+        if (!p.pageType || p.pageType === 'divulgacao' || p.pageType === 'pessoal') p.pageType = 'vendas';
+      }
       if (!p.shopEnabled) fail(400, 'Ative o modo Loja da página antes de cadastrar a conta para repasses.');
       const method = ['pix', 'bank', 'both'].includes(body.method) ? body.method : 'pix';
       const holderName = clean(body.holderName, 120, true, 'o nome do titular da conta');
@@ -674,9 +681,15 @@ export function pageAction(state, account, body, upload) {
     case 'page_role': {
       const p = findAny();
       if (!canEdit(state, p, account)) fail(403, 'Só quem administra a página pode mudar a equipe.');
-      const username = clean(body.username, 40, true, 'o @ da pessoa').replace(/^@+/, '').toLowerCase();
-      const target = (state.accounts || []).find(a => (a.username || '').toLowerCase() === username);
-      if (!target) fail(404, 'Não encontramos essa pessoa.');
+      const rawUserId = String(body.userId || '').trim().replace(/^id:/, '');
+      const rawQuery = clean(body.username || '', 80, !rawUserId, 'o nome ou @ da pessoa');
+      const username = rawQuery.replace(/^@+/, '').toLowerCase();
+      let target = rawUserId ? (state.accounts || []).find(a => a.id === rawUserId) : null;
+      if (!target && username) {
+        target = (state.accounts || []).find(a => (a.username || '').toLowerCase() === username)
+          || (state.accounts || []).find(a => (a.name || '').trim().toLowerCase() === username);
+      }
+      if (!target) fail(404, 'Não encontramos essa pessoa. Selecione uma conta na busca.');
       if (target.id === p.ownerId) fail(400, 'Quem criou a página já é a dona ou o dono.');
       const role = body.role === 'admin' || body.role === 'mod' ? body.role : '';
       if ((role === 'admin' || p.roles?.[target.id] === 'admin') && pageRole(p, account) !== 'owner' && !isPlatformAdmin(state, account)) {

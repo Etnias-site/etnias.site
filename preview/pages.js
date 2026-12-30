@@ -31,15 +31,14 @@ const get = async qs => {
 
 const input = (label, name, opts = {}) => {
   const l = make('label'); l.append(make('span', label, 'pg-label'));
-  // Escolhas usam o select próprio (OpyUI.select): devolve o <input hidden> com o mesmo name, então o resto lê .value igual.
-  const el = document.createElement(opts.area ? 'textarea' : 'input');
+  const el = document.createElement(opts.select ? 'select' : (opts.area ? 'textarea' : 'input'));
   el.name = name;
-  if (opts.max) el.maxLength = opts.max;
-  if (opts.type) el.type = opts.type;
+  if (opts.max && !opts.select) el.maxLength = opts.max;
+  if (opts.type && !opts.select && !opts.area) el.type = opts.type;
   if (opts.required) el.required = true;
-  if (opts.rows) el.rows = opts.rows;
-  if (opts.placeholder) el.placeholder = opts.placeholder;
-  if (opts.autocomplete) el.autocomplete = opts.autocomplete;
+  if (opts.rows && opts.area) el.rows = opts.rows;
+  if (opts.placeholder && !opts.select) el.placeholder = opts.placeholder;
+  if (opts.autocomplete && !opts.select) el.autocomplete = opts.autocomplete;
   if (opts.select) opts.select.forEach(o => el.append(Array.isArray(o) ? new Option(o[1], o[0]) : new Option(o, o)));
   if (opts.value !== undefined) el.value = opts.value;
   l.append(el);
@@ -751,9 +750,10 @@ function manageSection(pg) {
     wrap.append(cfgBox);
   }
 
-  // 2B. Conta para receber repasses do Etnias (somente quando a página é de venda / Loja)
-  if (pg.shopEnabled && pg.canEdit) {
-    const pa = pg.store?.payoutAccount || null;
+  // 2B. Conta para receber repasses do Etnias (disponível para quem administra a página)
+  if (pg.canEdit) {
+    const pa = pg.payoutAccount || pg.store?.payoutAccount || null;
+    const cycle = pg.payoutCycle || pg.store?.payoutCycle || null;
     const payBox = make('section', undefined, 'pf-card pg-payout-card');
     const payHead = make('div', undefined, 'pg-payout-head');
     payHead.append(
@@ -762,8 +762,8 @@ function manageSection(pg) {
     );
     payBox.append(
       payHead,
-      make('p', 'Cadastre sua chave PIX e/ou conta bancária para que o Etnias realize os repasses das compras feitas nesta loja. Esses dados ficam privados e visíveis apenas para quem administra esta página e o financeiro do Etnias.', 'set-desc'),
-      make('p', `📅 Ciclo oficial de repasses: ${pg.store?.payoutCycle?.label || 'Todo dia 1º e dia 15 do mês'}${pg.store?.payoutCycle?.nextDateBr ? ` · Próximo repasse: ${pg.store.payoutCycle.nextDateBr}` : ''} · Split padrão: 90% Loja / 10% Etnias.`, 'pg-payout-meta')
+      make('p', 'Cadastre sua chave PIX e/ou conta bancária para que o Etnias realize os repasses das compras feitas nesta página. Esses dados ficam privados e visíveis apenas para quem administra esta página e o financeiro do Etnias.', 'set-desc'),
+      make('p', `📅 Ciclo oficial de repasses: ${cycle?.label || 'Todo dia 1º e dia 15 do mês'}${cycle?.nextDateBr ? ` · Próximo repasse: ${cycle.nextDateBr}` : ''} · Split padrão: 90% Loja / 10% Etnias.`, 'pg-payout-meta')
     );
     if (pa?.updatedAt) {
       const summary = [
@@ -840,9 +840,18 @@ function manageSection(pg) {
 
     const idGrid = make('div', undefined, 'pg-payout-grid');
     idGrid.append(hLab, dLab);
+    let enableShopCb = null;
+    let enableShopLab = null;
+    if (!pg.shopEnabled) {
+      enableShopLab = make('label', undefined, 'pg-check');
+      enableShopCb = document.createElement('input');
+      enableShopCb.type = 'checkbox';
+      enableShopCb.checked = true;
+      enableShopLab.append(enableShopCb, make('span', 'Ativar modo Loja (Página de Vendas) nesta página ao salvar'));
+    }
     const savePay = make('button', pa ? 'Atualizar conta para repasses' : 'Salvar conta para repasses', 'opy-primary');
     savePay.type = 'submit';
-    pf.append(mLab, idGrid, pixGroup, bankGroup, nLab, savePay);
+    pf.append(mLab, idGrid, pixGroup, bankGroup, nLab, ...(enableShopLab ? [enableShopLab] : []), savePay);
     pf.onsubmit = async e => {
       e.preventDefault();
       savePay.disabled = true;
@@ -850,6 +859,7 @@ function manageSection(pg) {
         await change({
           action: 'page_payout_account_save',
           pageId: pg.id,
+          enableShop: enableShopCb ? enableShopCb.checked : undefined,
           method: mSel.value,
           holderName: hIn.value,
           holderDocument: dIn.value,
@@ -874,15 +884,125 @@ function manageSection(pg) {
 
   // 3. Equipe e permissões da página
   const teamBox = make('section', undefined, 'pf-card pg-team');
-  teamBox.append(make('h2', 'Colaboradores da página'), make('p', 'Moderação cria eventos. Administração também edita a página e publica em nome dela. Só quem criou a página escolhe administradores.', 'set-desc'));
+  const canAssignAdmin = pg.canManageAdmins || pg.role === 'owner';
+  teamBox.append(
+    make('h2', 'Colaboradores da página'),
+    make('p', 'Administração: administra, edita a página, configura repasses e publica em nome dela. Moderação: cria e gerencia eventos.', 'set-desc')
+  );
   const tf = make('form', undefined, 'pg-inline');
-  const [l1, u] = input('@ da pessoa', 'username', { max: 40, required: true, autocomplete: 'off' });
-  const [l2, r] = input('Função', 'role', { select: [['mod', 'Moderação'], ['admin', 'Administração'], ['', 'Remover da equipe']] });
-  if (pg.role !== 'owner') r.querySelector('option[value=admin]').disabled = true;
-  const send = make('button', 'Salvar', 'opy-primary'); send.type = 'submit';
+  const [l1, u] = input('Buscar pessoa (nome ou @usuário)', 'username', { max: 80, required: true, autocomplete: 'off', placeholder: 'Digite o nome ou @usuário para buscar…' });
+  const sugBox = make('div', undefined, 'pg-staff-sug');
+  sugBox.style.cssText = 'display:none;max-height:200px;overflow:auto;border:1px solid var(--border-subtle,#d7dfd9);border-radius:10px;background:var(--surface,#fff);margin-top:4px;padding:4px';
+  l1.append(sugBox);
+  let pickedUserId = '';
+  let searchTimer = null;
+  u.oninput = () => {
+    pickedUserId = '';
+    const q = u.value.trim().replace(/^@+/, '');
+    clearTimeout(searchTimer);
+    if (q.length < 2) { sugBox.style.display = 'none'; sugBox.replaceChildren(); return; }
+    searchTimer = setTimeout(async () => {
+      try {
+        const res = await get('view=search&q=' + encodeURIComponent(q));
+        const people = (res.people || []).slice(0, 12);
+        sugBox.replaceChildren();
+        if (!people.length) {
+          sugBox.append(make('p', 'Nenhuma pessoa encontrada.', 'set-desc'));
+          sugBox.style.display = 'block';
+          return;
+        }
+        people.forEach(p => {
+          const item = make('button', undefined, 'preview-secondary');
+          item.type = 'button';
+          item.style.cssText = 'display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin:2px 0;padding:6px 10px;border-radius:8px';
+          item.append(
+            avatarNode(p.name || 'Pessoa', p.avatar || '', 26),
+            make('span', `${p.name || 'Sem nome'}${p.username ? ' (@' + p.username + ')' : ''}`)
+          );
+          item.onclick = () => {
+            pickedUserId = String(p.key || '').replace(/^id:/, '');
+            u.value = p.username ? '@' + p.username : (p.name || pickedUserId);
+            sugBox.style.display = 'none';
+          };
+          sugBox.append(item);
+        });
+        sugBox.style.display = 'block';
+      } catch {
+        sugBox.style.display = 'none';
+      }
+    }, 220);
+  };
+  const [l2, r] = input('Função', 'role', {
+    select: [
+      ['admin', 'Administração da página'],
+      ['mod', 'Moderação (eventos)'],
+      ['', 'Remover da equipe']
+    ],
+    value: canAssignAdmin ? 'admin' : 'mod'
+  });
+  const adminOpt = r.querySelector('option[value="admin"]');
+  if (!canAssignAdmin && adminOpt) {
+    adminOpt.disabled = true;
+    r.value = 'mod';
+  }
+  const send = make('button', 'Salvar colaborador', 'opy-primary'); send.type = 'submit';
   tf.append(l1, l2, send);
-  tf.onsubmit = async e => { e.preventDefault(); send.disabled = true; try { await change({ action: 'page_role', pageId: pg.id, username: u.value, role: r.value }); toast('Equipe atualizada.'); await paintPage(pg.id); } catch (er) { showError(er.message); send.disabled = false; } };
+  tf.onsubmit = async e => {
+    e.preventDefault();
+    send.disabled = true;
+    try {
+      await change({ action: 'page_role', pageId: pg.id, userId: pickedUserId || undefined, username: u.value.trim(), role: r.value });
+      toast('Equipe atualizada.');
+      await paintPage(pg.id);
+    } catch (er) {
+      showError(er.message);
+      send.disabled = false;
+    }
+  };
   teamBox.append(tf);
+
+  if (pg.staff?.length) {
+    const staffUl = make('ul', undefined, 'pg-staff');
+    staffUl.style.marginTop = '12px';
+    pg.staff.forEach(m => {
+      const li = make('li');
+      const a = make('a'); a.href = '/perfil/?u=' + encodeURIComponent(m.key);
+      a.append(avatarNode(m.name, m.avatar, 32), make('span', `${m.name}${m.username ? ' (@' + m.username + ')' : ''}`));
+      const badge = make('small', m.role === 'admin' ? 'Administração' : 'Moderação');
+      const mActs = make('div', undefined, 'pg-event-actions');
+      const mId = String(m.key || '').replace(/^id:/, '');
+      if (canAssignAdmin && m.role !== 'admin') {
+        const promote = make('button', 'Tornar Admin', 'preview-secondary'); promote.type = 'button';
+        promote.onclick = async () => {
+          promote.disabled = true;
+          try { await change({ action: 'page_role', pageId: pg.id, userId: mId, username: m.username || m.name, role: 'admin' }); toast('Função atualizada para Administração.'); await paintPage(pg.id); }
+          catch (er) { showError(er.message); promote.disabled = false; }
+        };
+        mActs.append(promote);
+      }
+      if (canAssignAdmin && m.role === 'admin') {
+        const demote = make('button', 'Mudar p/ Moderação', 'preview-secondary'); demote.type = 'button';
+        demote.onclick = async () => {
+          demote.disabled = true;
+          try { await change({ action: 'page_role', pageId: pg.id, userId: mId, username: m.username || m.name, role: 'mod' }); toast('Função atualizada para Moderação.'); await paintPage(pg.id); }
+          catch (er) { showError(er.message); demote.disabled = false; }
+        };
+        mActs.append(demote);
+      }
+      if (canAssignAdmin || m.role !== 'admin') {
+        const rem = make('button', 'Remover', 'preview-secondary pg-danger'); rem.type = 'button';
+        rem.onclick = async () => {
+          rem.disabled = true;
+          try { await change({ action: 'page_role', pageId: pg.id, userId: mId, username: m.username || m.name, role: '' }); toast('Colaborador removido da equipe.'); await paintPage(pg.id); }
+          catch (er) { showError(er.message); rem.disabled = false; }
+        };
+        mActs.append(rem);
+      }
+      li.append(a, badge, mActs);
+      staffUl.append(li);
+    });
+    teamBox.append(staffUl);
+  }
 
   if (pg.role === 'owner') {
     const del = make('button', 'Apagar página', 'preview-secondary pg-danger'); del.type = 'button';
