@@ -39,7 +39,7 @@ jobs:
       R: ${{ github.workspace }}/resumo.txt
     steps:
       - name: Checkout (só o compose, para comparar o sha256)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           sparse-checkout: deploy/opy/compose.yaml

@@ -22,7 +22,7 @@ jobs:
     outputs:
       violacao: ${{ steps.verificar.outputs.violacao }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -53,7 +53,7 @@ jobs:
       issues: write
     steps:
       # O GITHUB_TOKEN não pode escrever em .github/workflows/. Com GUARDIAO_TOKEN (âmbito workflow) esses pushes também se revertem.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ secrets.GUARDIAO_TOKEN || github.token }}
