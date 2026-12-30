@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { capList, capFriends, FOLLOWS_MAX, FRIEND_REQUESTS_MAX } from './caps.mjs';
-import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { rm, readFile } from 'node:fs/promises';
+import { join, basename } from 'node:path';
 import bcrypt from 'bcryptjs';
 import { createHash } from 'node:crypto';
 import { readState, transact, saveMedia as storeSaveMedia, readMedia, mediaFile, localDataDir, deleteMedia, archiveAvatar } from './store.mjs';
@@ -123,7 +123,7 @@ import {
   guardiaoPostLiberado,
   guardiaoMapTile
 } from './guardiao.mjs';
-import { dispatchGuardiaoDenunciaAlerts, sendGuardiaoWhatsApp } from './guardiao-alerts.mjs';
+import { dispatchGuardiaoDenunciaAlerts, sendGuardiaoWhatsApp, sendGuardiaoWhatsAppFile } from './guardiao-alerts.mjs';
 import { biomasActions, biomasAction, biomasView } from './biomas.mjs';
 import {
   fotogravosActions,
@@ -2745,18 +2745,46 @@ export default async function handler(req, res) {
       let inviteResult = null;
       if (guardiaoAdminResult?.inviteDispatch) {
         const inv = guardiaoAdminResult.inviteDispatch;
-        let sentViaServer = false, provider = 'wa_me', sendError = '';
+        let sentViaServer = false, provider = 'wa_me', sendError = '', filesSent = 0;
+        const fileErrors = [];
         try {
           const r = await sendGuardiaoWhatsApp({ toPhone: inv.toPhone, text: inv.text }, { env: process.env });
           if (r?.ok) { sentViaServer = true; provider = r.provider || 'waha'; }
         } catch (err) {
           sendError = String(err?.message || err || '');
         }
+        if (sentViaServer && Array.isArray(inv.pdfLinks) && inv.pdfLinks.length) {
+          for (const doc of inv.pdfLinks) {
+            const fname = basename(String(doc?.url || '').split('?')[0] || 'guardiao.pdf');
+            let dataBase64 = '';
+            for (const dir of ['preview/dist/public/assets/opy/docs', 'public_html/assets/opy/docs']) {
+              try {
+                const buf = await readFile(join(process.cwd(), dir, fname));
+                if (buf?.length) { dataBase64 = buf.toString('base64'); break; }
+              } catch {}
+            }
+            try {
+              const fr = await sendGuardiaoWhatsAppFile({
+                toPhone: inv.toPhone,
+                filename: fname,
+                mimetype: 'application/pdf',
+                url: doc?.url || '',
+                dataBase64,
+                caption: doc?.label || fname
+              }, { env: process.env });
+              if (fr?.ok) filesSent++;
+            } catch (ferr) {
+              fileErrors.push(`${fname}: ${String(ferr?.message || ferr || '').slice(0, 120)}`);
+            }
+          }
+        }
         inviteResult = {
           inviteId: inv.inviteId,
           sentViaServer,
           provider,
           sendError,
+          filesSent,
+          fileErrors,
           waMeUrl: inv.waMeUrl,
           message: inv.text,
           pdfLinks: inv.pdfLinks

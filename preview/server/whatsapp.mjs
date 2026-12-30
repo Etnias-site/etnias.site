@@ -163,3 +163,24 @@ export async function sendWahaText(phoneE164, text, env = process.env, fetchImpl
   }
   return res.json().catch(() => ({ ok: true }));
 }
+
+export async function sendWahaFile(phoneE164, { filename, mimetype = 'application/pdf', data = '', url = '', caption = '' } = {}, env = process.env, fetchImpl = fetch) {
+  const cfg = wahaConfig(env);
+  const { baseUrl, apiKey, session, configured } = cfg;
+  if (!configured) throw Object.assign(new Error('Módulo WhatsApp ainda não configurado no servidor.'), { status: 503 });
+  const chatId = await resolveChatId(phoneE164, cfg, fetchImpl);
+  const file = data
+    ? { mimetype, filename: filename || 'documento.pdf', data }
+    : { mimetype, filename: filename || 'documento.pdf', url };
+  const res = await fetchImpl(`${baseUrl}/api/sendFile`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(20000),
+    headers: wahaHeaders(apiKey, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ session, chatId, caption: String(caption || ''), file })
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw Object.assign(new Error(`Falha ao enviar arquivo pelo WhatsApp (${res.status}). ${errText.slice(0, 120)}`), { status: 502 });
+  }
+  return res.json().catch(() => ({ ok: true }));
+}
