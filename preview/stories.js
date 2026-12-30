@@ -67,6 +67,14 @@ function paintProgress() {
   el.progress.replaceChildren(...list.map((_, k) => { const bar = make('span', undefined, 'sv-seg'); const fill = make('span', undefined, 'sv-seg-fill'); fill.style.transform = `scaleX(${k < i ? 1 : 0})`; bar.append(fill); return bar; }));
 }
 const cssUrl = u => u ? `url(${JSON.stringify(String(u))})` : 'none';
+function paintRichText(target, text, solo = false) {
+  target.replaceChildren();
+  const s = String(text || '');
+  if (!s) return;
+  if (typeof S.linkified === 'function') target.append(S.linkified(s));
+  else target.textContent = s;
+  window.OpyUI?.stickerize?.(target, solo ? 56 : 36);
+}
 function paintBackground(it) {
   clearInterval(bgTimer);
   const media = it.media;
@@ -87,7 +95,11 @@ function paintFace(face, it) {
   const wrap = make('div', undefined, 'sv-media');
   if (it.media?.kind === 'image') { const img = make('img'); img.src = it.media.url; img.alt = ''; wrap.append(img); }
   else if (it.media?.kind === 'video') { const v = make('video'); v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.src = it.media.url + '#t=0.1'; wrap.append(v); }
-  else wrap.append(make('p', it.text || '', 'sv-caption sv-caption-solo'));
+  else {
+    const cap = make('p', undefined, 'sv-caption sv-caption-solo');
+    paintRichText(cap, it.text || '', true);
+    wrap.append(cap);
+  }
   const head = make('div', undefined, 'sv-face-head'); head.append(avatarNode(it.author, it.avatar, 32), make('strong', it.author));
   face.append(wrap, make('div', undefined, 'sv-shade sv-shade-top'), head);
 }
@@ -198,7 +210,9 @@ function openSheet(it) {
     list.append(li);
   }
   if (it.views > profiles.length) list.append(make('li', 'e mais ' + (it.views - profiles.length), 'sv-more'));
-  el.sheet.replaceChildren(make('h2', it.views ? `Visto por ${plural(it.views, 'pessoa', 'pessoas')}` : 'Ainda ninguém viu'), ...(summary ? [make('p', summary, 'sv-reactions')] : []), list, close);
+  const reactNode = summary ? make('p', undefined, 'sv-reactions') : null;
+  if (reactNode) paintRichText(reactNode, summary, false);
+  el.sheet.replaceChildren(make('h2', it.views ? `Visto por ${plural(it.views, 'pessoa', 'pessoas')}` : 'Ainda ninguém viu'), ...(reactNode ? [reactNode] : []), list, close);
   el.sheet.hidden = false; pause('sheet'); close.focus();
 }
 function closeSheet() { if (el.sheet.hidden) return; el.sheet.hidden = true; resume('sheet'); }
@@ -229,7 +243,7 @@ function show(ng, ni) {
   el.who.setAttribute('aria-label', 'Ver perfil de ' + it.author);
   paintProgress();
   viewer.dataset.kind = it.media?.kind || 'text';
-  el.caption.textContent = it.text || ''; el.caption.hidden = !it.text;
+  paintRichText(el.caption, it.text || '', !it.media); el.caption.hidden = !it.text;
   const old = video(); if (old) { old.pause(); old.removeAttribute('src'); old.load(); }
   el.slot.replaceChildren();
   paintBackground(it);
