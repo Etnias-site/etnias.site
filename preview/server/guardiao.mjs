@@ -2277,6 +2277,13 @@ export function guardiaoAdminAction(state, actor, body, env = process.env, now =
         povo = pObj?.nome || roleInfo.gestor.povoNome || povo;
       } else if (povo_id && !povo) {
         povo = g.povos.find(px => px.id === povo_id)?.nome || 'Povo indígena';
+      } else if (!povo_id && povo) {
+        const normP = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+        const matchedPovo = g.povos.find(px => normP(px.nome) === normP(povo));
+        if (matchedPovo) {
+          povo_id = matchedPovo.id;
+          povo = matchedPovo.nome;
+        }
       }
       if (!povo) fail(400, 'Preencha o povo indígena.');
       const status_demarcacao = DEMARCACAO_STATUSES[body.status_demarcacao] ? body.status_demarcacao : 'nao_demarcada';
@@ -2508,10 +2515,13 @@ export function guardiaoAdminAction(state, actor, body, env = process.env, now =
       if (!povoObj && !orgObj) fail(400, 'Selecione um povo indígena ou uma comunidade/organização válida.');
 
       let territoriosIds = Array.isArray(body.territoriosIds) ? body.territoriosIds.map(x => String(x || '').trim()).filter(Boolean) : [];
-      if (povoObj) {
+      if (roleInfo.isGeneralAdmin) {
+        territoriosIds = territoriosIds.filter(tid => g.terras.some(tx => tx.id === tid));
+      } else if (povoObj) {
+        const normP = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
         territoriosIds = territoriosIds.filter(tid => {
           const t = g.terras.find(tx => tx.id === tid);
-          return t && t.povo_id === povoId;
+          return t && (t.povo_id === povoId || (!t.povo_id && normP(t.povo) === normP(povoObj.nome)));
         });
       } else {
         territoriosIds = territoriosIds.filter(tid => g.terras.some(tx => tx.id === tid));
