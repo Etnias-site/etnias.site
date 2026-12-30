@@ -953,17 +953,37 @@
       extraFuncBox.append(extraFuncRow);
       form.append(extraFuncBox);
 
-      // Territórios autorizados do povo
+      // Territórios autorizados do povo / atuação territorial
       const terrBox = el('div', undefined, 'gf-form-section');
       terrBox.append(el('strong', 'Territórios de atuação autorizados (deixe todos desmarcados para todo o povo)'));
+      const terrSearch = el('input');
+      terrSearch.type = 'search';
+      terrSearch.placeholder = 'Buscar território por nome ou povo…';
+      terrSearch.style.cssText = 'max-width:340px;margin:6px 0 8px;display:block';
       const terrList = el('div', undefined, 'adm-filter-bar');
+      terrList.style.cssText = 'max-height:220px;overflow:auto;padding:4px 0';
       const selectedTerrIds = new Set(cur.territoriosIds || []);
+      const normStr = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
       const renderTerrChecks = () => {
         terrList.replaceChildren();
         const pid = sPovo.value;
-        const avail = terrasAll.filter(t => t.povo_id === pid);
+        const pObj = povos.find(p => p.id === pid);
+        const pNorm = pObj ? normStr(pObj.nome) : '';
+        const q = normStr(terrSearch.value);
+        const matchesPovo = t => Boolean((pid && t.povo_id === pid) || (pNorm && normStr(t.povo) === pNorm));
+        let avail = isGeneral
+          ? terrasAll.slice().sort((a, b) => {
+            const am = matchesPovo(a) ? 0 : 1;
+            const bm = matchesPovo(b) ? 0 : 1;
+            if (am !== bm) return am - bm;
+            return (b.createdAt || 0) - (a.createdAt || 0) || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
+          })
+          : terrasAll.filter(t => matchesPovo(t) || selectedTerrIds.has(t.id));
+        if (q) {
+          avail = avail.filter(t => normStr(t.nome).includes(q) || normStr(t.povo).includes(q));
+        }
         if (!avail.length) {
-          terrList.append(el('span', 'Nenhum território vinculado a este povo ainda.', 'adm-muted'));
+          terrList.append(el('span', q ? 'Nenhum território encontrado para esta busca.' : 'Nenhum território cadastrado ainda.', 'adm-muted'));
           return;
         }
         avail.forEach(t => {
@@ -972,13 +992,15 @@
           cb.type = 'checkbox';
           cb.checked = selectedTerrIds.has(t.id);
           cb.onchange = () => { if (cb.checked) selectedTerrIds.add(t.id); else selectedTerrIds.delete(t.id); };
-          lbl.append(cb, el('span', t.nome));
+          const tagPovo = t.povo ? ` (${t.povo})` : '';
+          lbl.append(cb, el('span', `${t.nome}${isGeneral ? tagPovo : ''}`));
           terrList.append(lbl);
         });
       };
-      sPovo.onchange = () => { selectedTerrIds.clear(); renderTerrChecks(); };
+      sPovo.onchange = () => { if (!isGeneral) selectedTerrIds.clear(); renderTerrChecks(); };
+      terrSearch.oninput = renderTerrChecks;
       renderTerrChecks();
-      terrBox.append(terrList);
+      terrBox.append(terrSearch, terrList);
       form.append(terrBox);
 
       // Permissões do moderador
@@ -1162,6 +1184,13 @@
       sPovoRef.onchange = () => {
         const match = povos.find(p => p.id === sPovoRef.value);
         if (match) fPovo.inp.value = match.nome;
+      };
+      fPovo.inp.oninput = () => {
+        if (!isGeneral) return;
+        const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+        const q = norm(fPovo.inp.value);
+        const match = q ? povos.find(p => norm(p.nome) === q) : null;
+        if (match) sPovoRef.value = match.id;
       };
       lPovoRef.append(sPovoRef);
 
