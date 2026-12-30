@@ -44,7 +44,7 @@ jobs:
       TITULO: '[monitor-authorized-keys] chave SSH fora da allowlist'
       OUT: ${{ github.workspace }}/monitor.txt
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           sparse-checkout: |
