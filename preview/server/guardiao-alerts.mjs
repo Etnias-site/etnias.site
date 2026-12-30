@@ -2,7 +2,7 @@
 // Notifica administradores, lideranças e operadores territoriais quando surge uma denúncia na sua região.
 import { legacyPhoneToE164 } from './phone.mjs';
 import { recoveryChannelsStatus } from './recovery.mjs';
-import { sendWahaText } from './whatsapp.mjs';
+import { sendWahaText, sendWahaFile } from './whatsapp.mjs';
 import { isEnvAdmin } from './rbac.mjs';
 
 function cleanStr(v, max = 200) {
@@ -229,6 +229,39 @@ export async function sendGuardiaoWhatsApp({ toPhone, text }, { env = process.en
     });
     if (!res.ok) throw new Error(`Webhook HTTP ${res.status}`);
     return { provider: 'webhook', ok: true };
+  }
+  return { provider: 'none', ok: false, skipped: true };
+}
+
+export async function sendGuardiaoWhatsAppFile({ toPhone, filename, mimetype = 'application/pdf', url = '', dataBase64 = '', caption = '' }, { env = process.env, fetchImpl = fetch } = {}) {
+  const status = recoveryChannelsStatus(env);
+  if (status.whatsappCloud && url) {
+    const token = String(env.OPY_WHATSAPP_TOKEN || '').trim();
+    const phoneId = String(env.OPY_WHATSAPP_PHONE_ID || '').trim();
+    const digits = String(toPhone || '').replace(/\D/g, '');
+    try {
+      const res = await fetchImpl(`https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}/messages`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(15000),
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: digits,
+          type: 'document',
+          document: { link: url, filename: filename || 'documento.pdf', caption: caption || '' },
+        }),
+      });
+      if (res.ok) return { provider: 'whatsapp_cloud', ok: true };
+      const errText = await res.text().catch(() => '');
+      console.error('[guardiao-alerts] WhatsApp Cloud document failed:', res.status, errText.slice(0, 160));
+    } catch (err) {
+      console.error('[guardiao-alerts] WhatsApp Cloud document error:', err?.message || err);
+    }
+    if (!status.whatsappWaha) throw new Error('Falha ao enviar documento pela Meta WhatsApp Cloud API.');
+  }
+  if (status.whatsappWaha) {
+    await sendWahaFile(toPhone, { filename, mimetype, data: dataBase64, url, caption }, env, fetchImpl);
+    return { provider: 'waha', ok: true };
   }
   return { provider: 'none', ok: false, skipped: true };
 }
