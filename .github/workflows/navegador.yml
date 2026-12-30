@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           mudou="$(git diff --name-only HEAD^1 HEAD -- preview public_html/assets/opy scripts/opy-preview-server.mjs scripts/export-opy-preview.php tests/opy/helpers-server.mjs tests/opy/helpers-navegador.cjs ':(glob)tests/opy/navegador-*.cjs' .github/workflows/navegador.yml)"
           if [ -n "$mudou" ]; then echo 'correr=sim' >> "$GITHUB_OUTPUT"; else echo 'Nada que o navegador carregue mudou: sem teste.' >> "$GITHUB_STEP_SUMMARY"; fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.filtro.outputs.correr == 'sim'
         with:
           node-version: 22

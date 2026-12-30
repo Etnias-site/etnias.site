@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           mudou="$(git diff --name-only HEAD^1 HEAD -- preview public_html/assets/opy scripts/opy-preview-server.mjs scripts/export-opy-preview.php tests/opy/utac059-performance.cjs .github/workflows/performance.yml)"
           if [ -n "$mudou" ]; then echo 'medir=sim' >> "$GITHUB_OUTPUT"; else echo 'Nada que a pessoa carregue mudou: sem medição.' >> "$GITHUB_STEP_SUMMARY"; fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.filtro.outputs.medir == 'sim'
         with:
           node-version: 22
