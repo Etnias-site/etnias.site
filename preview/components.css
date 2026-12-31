@@ -1110,3 +1110,12 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
 .opy-rich-editor .opy-ed-emoji{display:inline-block;width:1.45em;height:1.45em;vertical-align:middle;object-fit:contain;margin:0 .1em;user-select:none}
 .compose-editor-box[data-bg-color] .opy-rich-editor{color:#fff!important;text-align:center;font-weight:700;font-size:21px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;align-content:center;min-height:190px;padding:24px 16px}
 .compose-editor-box[data-bg-color] .opy-rich-editor:empty::before{color:rgba(255,255,255,.78);opacity:1}
+/* Avisos / Notificações: botões pequenos alinhados lado a lado e botão × fixo no canto superior direito */
+.opy-notif,.opy-notif-list li{position:relative!important}
+.opy-notif .notif-dismiss-btn,.opy-notif-list li .notif-dismiss-btn{position:absolute!important;top:6px!important;right:6px!important;left:auto!important;width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;padding:0!important;margin:0!important}
+.opy-notif-actions{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important;margin-top:8px!important}
+.opy-notif-actions>button,.opy-notif-actions>a{display:inline-flex!important;align-items:center!important;justify-content:center!important;height:30px!important;min-height:30px!important;max-height:30px!important;padding:0 11px!important;margin:0!important;font-size:12px!important;font-weight:600!important;line-height:1!important;border-radius:8px!important;white-space:nowrap!important;box-sizing:border-box!important;flex:0 0 auto!important;text-decoration:none!important}
+@media (max-width:760px){
+  .opy-notif-actions{gap:6px!important}
+  .opy-notif-actions>button,.opy-notif-actions>a{height:28px!important;min-height:28px!important;max-height:28px!important;padding:0 10px!important;font-size:11.5px!important;border-radius:7px!important}
+}
