@@ -11,9 +11,9 @@ export const REFERENCE = [{ code: 'en', name: 'English', badge: '🌐' }, { code
 // Guarani já possui catálogo base pronto em preview/i18n/gn.json; Aruaque, Terena, Nheengatu, Tupi Antigo e demais entram como projetos colaborativos de escrita.
 export const INDIGENOUS_PRESETS = [
   { code: 'gn', name: 'Guarani', badge: '🌿', status: 'catalogo_pronto', note: 'Catálogo base completo pronto para ativação imediata e revisão comunitária.' },
-  { code: 'arw', name: 'Aruaque', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de escrita (família Aruak · afinidade linguística com Terena).' },
-  { code: 'ter', name: 'Terena', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de escrita (família Aruak · afinidade com Aruaque).' },
-  { code: 'yrl', name: 'Nheengatu', badge: '🌿', status: 'projeto_escrita', note: 'Língua geral amazônica (Ñe’ẽgatu) — projeto colaborativo de escrita.' },
+  { code: 'arw', name: 'Aruaque (Arawak / Aruák)', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de escrita (família Arawak / Aruák · afinidade linguística com Terena).' },
+  { code: 'ter', name: 'Terena', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de escrita (família Arawak / Aruák · afinidade com Aruaque).' },
+  { code: 'yrl', name: 'Nheengatu (Ñe’ẽgatu)', badge: '🌿', status: 'projeto_escrita', note: 'Língua geral amazônica (Nheengatu / Ñe’ẽgatu) — projeto colaborativo de escrita.' },
   { code: 'tpw', name: 'Tupi Antigo', badge: '🌿', status: 'projeto_escrita', note: 'Tupi Antigo (Abá-ñe’ẽnga) — projeto colaborativo de escrita e preservação.' },
   { code: 'qu', name: 'Quechua', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de interface (tradução de posts já ativa no feed).' },
   { code: 'ay', name: 'Aimará', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de interface (tradução de posts já ativa no feed).' },
@@ -79,7 +79,8 @@ export function i18nAction(state, actor, body, env = process.env, now = Date.now
     if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(code)) fail(400, 'Use um código de idioma como "gn", "yrl" ou "tpw-BR".');
     if (name.length < 2) fail(400, 'Informe o nome do idioma.');
     if (known(code)) fail(409, 'Esse idioma já existe.');
-    i18n.languages.push({ code, name, enabled: false, createdAt: now, by: keyOf(actor) });
+    const badge = typeof body.badge === 'string' && body.badge.trim() ? body.badge.trim().slice(0, 8) : '🌐';
+    i18n.languages.push({ code, name, badge, enabled: body.enabled === true, createdAt: now, by: keyOf(actor) });
     return {};
   }
   if (body.action === 'i18n_lang_toggle') {

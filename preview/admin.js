@@ -762,20 +762,36 @@ const views = {
     const lang = idata.languages.find(l => l.code === ilang);
     if (idata.canManage) {
       const presets = (idata.indigenousPresets || []).filter(p => !idata.languages.some(l => l.code === p.code));
-      if (presets.length) {
+      const coreCodes = ['gn', 'arw', 'ter', 'yrl', 'tpw'];
+      const missingCore = (idata.indigenousPresets || []).filter(p => coreCodes.includes(p.code) && (!idata.languages.some(l => l.code === p.code) || !idata.languages.find(l => l.code === p.code)?.enabled));
+      if (presets.length || missingCore.length) {
         const pCard = el('section', undefined, 'adm-card');
         pCard.dataset.noI18n = '';
         pCard.append(
           el('h3', '🌿 Línguas indígenas e projetos de escrita'),
-          el('p', 'Adicione línguas indígenas mapeadas em 1 clique. O Guarani já vem com catálogo base completo pronto; Aruaque (afinidade com Terena), Terena, Nheengatu e Tupi Antigo entram como projetos colaborativos para tradutores da comunidade escreverem e revisarem.', 'adm-muted')
+          el('p', 'Adicione e ative as línguas indígenas no menu da plataforma em 1 clique. O Guarani já vem com catálogo base completo; Aruaque (Arawak / Aruák), Terena, Nheengatu e Tupi Antigo entram como projetos colaborativos de escrita para a comunidade.', 'adm-muted')
         );
+        if (missingCore.length) {
+          const allBtn = btn('🌿 Ativar Guarani, Aruaque, Terena, Nheengatu e Tupi Antigo no menu', async () => {
+            try {
+              for (const p of missingCore) {
+                const exists = idata.languages.find(l => l.code === p.code);
+                if (!exists) await post({ action: 'i18n_lang_add', code: p.code, name: p.name, badge: p.badge || '🌿', enabled: true });
+                else if (!exists.enabled) await post({ action: 'i18n_lang_toggle', code: p.code, enabled: true });
+              }
+              toast('Línguas indígenas ativadas no menu da plataforma!');
+              await reloadI18n();
+            } catch (e) { toast(e.message, true); }
+          }, 'is-primary');
+          pCard.append(allBtn);
+        }
         const grid = el('div', undefined, 'adm-presets-grid');
         presets.forEach(p => {
           const item = el('div', undefined, 'adm-preset-item');
           const head = el('div', undefined, 'adm-preset-head');
           const tag = el('span', p.status === 'catalogo_pronto' ? 'Catálogo pronto' : 'Projeto de escrita', 'adm-preset-tag' + (p.status === 'catalogo_pronto' ? ' is-ready' : ''));
           head.append(el('strong', `${p.name} (${p.code})`), tag);
-          const addBtn = btn(p.status === 'catalogo_pronto' ? `Adicionar ${p.name}` : `Iniciar projeto ${p.name}`, () => act18({ action: 'i18n_lang_add', code: p.code, name: p.name }, `${p.name} adicionado! Clique no cartão acima para revisar ou ativar.`), p.status === 'catalogo_pronto' ? 'is-primary' : '');
+          const addBtn = btn(p.status === 'catalogo_pronto' ? `Adicionar e ativar ${p.name}` : `Iniciar e ativar ${p.name}`, () => act18({ action: 'i18n_lang_add', code: p.code, name: p.name, badge: p.badge || '🌿', enabled: true }, `${p.name} adicionado e ativado no menu da plataforma!`), p.status === 'catalogo_pronto' ? 'is-primary' : '');
           item.append(head, el('small', p.note, 'adm-muted'), addBtn);
           grid.append(item);
         });
