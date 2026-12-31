@@ -3,13 +3,17 @@
 import { createLruCache } from './cache.mjs';
 
 export const TRANSLATE_TARGETS = Object.freeze([
-  { code: 'pt', label: 'Português (Brasil)', indigenous: false },
-  { code: 'en', label: 'English', indigenous: false },
-  { code: 'es', label: 'Español', indigenous: false },
-  { code: 'gn', label: 'Guarani', indigenous: true },
-  { code: 'qu', label: 'Quechua', indigenous: true },
-  { code: 'ay', label: 'Aimará', indigenous: true },
-  { code: 'fr', label: 'Français', indigenous: false }
+  { code: 'pt', label: 'Português (Brasil)', indigenous: false, projectMode: false },
+  { code: 'en', label: 'English', indigenous: false, projectMode: false },
+  { code: 'es', label: 'Español', indigenous: false, projectMode: false },
+  { code: 'gn', label: 'Guarani', indigenous: true, projectMode: false },
+  { code: 'arw', label: 'Aruaque (Arawak / Aruák)', indigenous: true, projectMode: true },
+  { code: 'ter', label: 'Terena', indigenous: true, projectMode: true },
+  { code: 'yrl', label: 'Nheengatu (Ñe’ẽgatu)', indigenous: true, projectMode: true },
+  { code: 'tpw', label: 'Tupi Antigo', indigenous: true, projectMode: true },
+  { code: 'qu', label: 'Quechua', indigenous: true, projectMode: false },
+  { code: 'ay', label: 'Aimará', indigenous: true, projectMode: false },
+  { code: 'fr', label: 'Français', indigenous: false, projectMode: false }
 ]);
 
 const VALID_CODES = new Set(TRANSLATE_TARGETS.map(t => t.code));
@@ -24,6 +28,10 @@ export function normalizeTargetLang(raw) {
   if (s.startsWith('en')) return 'en';
   if (s.startsWith('es')) return 'es';
   if (s === 'gn' || s.startsWith('gn-')) return 'gn';
+  if (s === 'arw' || s.startsWith('arw-')) return 'arw';
+  if (s === 'ter' || s.startsWith('ter-')) return 'ter';
+  if (s === 'yrl' || s.startsWith('yrl-')) return 'yrl';
+  if (s === 'tpw' || s.startsWith('tpw-')) return 'tpw';
   if (s === 'qu' || s.startsWith('qu-')) return 'qu';
   if (s === 'ay' || s.startsWith('ay-')) return 'ay';
   if (s.startsWith('fr')) return 'fr';
@@ -64,13 +72,29 @@ function unmaskTokens(text, tokens) {
   return String(text || '').replace(/OPYTOK(\d+)X/gi, (_, n) => tokens[Number(n)] ?? '');
 }
 
-export async function translatePostText({ text, target, accountId = '', fetchImpl = fetch } = {}) {
+export async function translatePostText({ text, target, accountId = '', approvedDict = null, fetchImpl = fetch } = {}) {
   const cleanText = String(text || '').replace(/\r\n/g, '\n').trim();
   if (!cleanText) throw Object.assign(new Error('Nenhum texto para traduzir.'), { status: 400 });
   if (cleanText.length > 2500) throw Object.assign(new Error('Texto muito longo para tradução (máximo 2.500 caracteres).'), { status: 400 });
 
   const tl = normalizeTargetLang(target);
   if (!tl) throw Object.assign(new Error('Idioma de destino não suportado para tradução automática.'), { status: 400 });
+
+  const meta = TRANSLATE_TARGETS.find(t => t.code === tl);
+  if (meta?.projectMode) {
+    const exact = approvedDict && typeof approvedDict[cleanText] === 'string' && approvedDict[cleanText].trim();
+    if (exact) {
+      return { translated: exact, sourceLang: 'pt', targetLang: tl, targetLabel: meta.label, projectMode: false, cached: true };
+    }
+    return {
+      translated: `Esta língua indígena (${meta.label}) está em projeto colaborativo de escrita no Etnias — não usamos tradução automática inventada para preservar a fidelidade linguística. Tradutores da comunidade podem cadastrar palavras e frases em Maloca dos Caciques → Traduções.`,
+      sourceLang: 'pt',
+      targetLang: tl,
+      targetLabel: meta.label,
+      projectMode: true,
+      cached: false
+    };
+  }
 
   const cacheKey = `${tl}|${cleanText}`;
   const hit = cache.get(cacheKey);

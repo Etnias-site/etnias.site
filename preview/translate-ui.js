@@ -7,6 +7,10 @@ const TARGETS = [
   ['en', '🌐 English'],
   ['es', '🌐 Español'],
   ['gn', '🌿 Guarani'],
+  ['arw', '🌿 Aruaque (Arawak)'],
+  ['ter', '🌿 Terena'],
+  ['yrl', '🌿 Nheengatu'],
+  ['tpw', '🌿 Tupi Antigo'],
   ['qu', '🌿 Quechua'],
   ['ay', '🌿 Aimará'],
   ['fr', '🌐 Français']
@@ -22,6 +26,10 @@ function defaultTarget() {
   if (loc.startsWith('en')) return 'en';
   if (loc.startsWith('es')) return 'es';
   if (loc.startsWith('gn')) return 'gn';
+  if (loc.startsWith('arw')) return 'arw';
+  if (loc.startsWith('ter')) return 'ter';
+  if (loc.startsWith('yrl')) return 'yrl';
+  if (loc.startsWith('tpw')) return 'tpw';
   if (loc.startsWith('qu')) return 'qu';
   if (loc.startsWith('ay')) return 'ay';
   if (loc.startsWith('fr')) return 'fr';
@@ -52,11 +60,11 @@ function extractReadableText(node) {
   return walk(node).replace(/\s+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-function renderTranslatedContent(box, text, targetLabel) {
+function renderTranslatedContent(box, text, targetLabel, projectMode) {
   box.replaceChildren();
   const head = document.createElement('div');
   head.className = 'opy-tr-head';
-  head.textContent = `Traduzido para ${targetLabel}`;
+  head.textContent = projectMode ? `🌿 Projeto colaborativo · ${targetLabel}` : `Traduzido para ${targetLabel}`;
   const body = document.createElement('p');
   body.className = 'opy-tr-text';
   if (typeof window.OpyShared?.linkified === 'function') {
@@ -126,7 +134,7 @@ function attachTranslateControl(textEl, kind) {
       if (!r.ok) throw new Error(j.error || 'Não foi possível traduzir agora.');
       lastLang = target;
       lastRes = j;
-      renderTranslatedContent(outBox, j.translated || currentText, j.targetLabel || target);
+      renderTranslatedContent(outBox, j.translated || currentText, j.targetLabel || target, !!j.projectMode);
       outBox.hidden = false;
       showing = true;
       btn.textContent = 'Ocultar tradução';
