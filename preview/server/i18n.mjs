@@ -68,7 +68,7 @@ export function i18nAction(state, actor, body, env = process.env, now = Date.now
   const known = code => languagesOf(state, true).some(l => l.code === code);
   if (body.action === 'set_locale') {
     const code = String(body.locale || '');
-    if (!languagesOf(state).some(l => l.code === code)) fail(400, 'Idioma indisponível.');
+    if (code !== 'fr' && !languagesOf(state).some(l => l.code === code)) fail(400, 'Idioma indisponível.');
     actor.locale = code;
     return {};
   }

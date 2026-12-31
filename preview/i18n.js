@@ -1,7 +1,14 @@
 // Tradução da interface: o português do código é a chave; catálogos em /assets/i18n/<idioma>.json
 // e traduções aprovadas pela comunidade (vindas do servidor) traduzem o DOM, inclusive o que é criado depois.
 (() => {
-  const BASE = 'pt-BR', STORE = 'opy-locale', REFERENCE = ['en', 'es'];
+  const BASE = 'pt-BR', STORE = 'opy-locale', REFERENCE = ['en', 'es', 'fr'];
+  const MAIN_LANGS = [
+    { code: BASE, name: 'Português (Brasil)', badge: '🇧🇷' },
+    { code: 'en', name: 'English', badge: '🌐' },
+    { code: 'es', name: 'Español', badge: '🌐' },
+    { code: 'fr', name: 'Français', badge: '🌐' }
+  ];
+  const MAIN_CODES = new Set(MAIN_LANGS.map(l => l.code));
   const SKIP = '.post-copy,.community-post-text,.story-card-text,.chat-bubble,[data-no-i18n],script,style';
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   const read = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
@@ -12,7 +19,7 @@
   const guess = () => { if (inBrazil()) return BASE; const n = (navigator.language || '').toLowerCase(); return REFERENCE.find(c => n.startsWith(c)) || BASE; };
   let locale = read(STORE) || guess();
   let dict = {}, patterns = [], ready = false;
-  let languages = [{ code: BASE, name: 'Português (Brasil)', badge: '🇧🇷' }, { code: 'en', name: 'English', badge: '🌐' }, { code: 'es', name: 'Español', badge: '🌐' }];
+  let languages = [...MAIN_LANGS];
 
   const escape = s => s.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
   function compile() {
@@ -64,17 +71,20 @@
     const found = languages.find(l => l.code === code);
     return found?.badge || (code === BASE ? '🇧🇷' : '🌐');
   }
-  function picker() {
+  function picker(mainOnly = false) {
+    const list = mainOnly ? MAIN_LANGS : languages;
     const label = document.createElement('label'); label.className = 'opy-locale'; label.dataset.noI18n = '';
     const icon = document.createElement('span'); icon.className = 'opy-locale-badge'; icon.textContent = badgeOf(locale); icon.setAttribute('aria-hidden', 'true');
     const select = document.createElement('select'); select.setAttribute('aria-label', 'Idioma · Language');
-    for (const l of languages) { const o = new Option(`${l.badge || (l.code === BASE ? '🇧🇷' : '🌐')} ${l.name}`, l.code); o.selected = l.code === locale; select.append(o); }
+    for (const l of list) { const o = new Option(`${l.badge || (l.code === BASE ? '🇧🇷' : '🌐')} ${l.name}`, l.code); o.selected = l.code === locale; select.append(o); }
     select.onchange = () => setLocale(select.value);
     label.append(icon, select); return label;
   }
   function mountPickers() {
     document.querySelectorAll('.opy-locale').forEach(el => el.remove());
-    for (const host of document.querySelectorAll('.welcome-panel, .opy-sidebar, .pf-account, .opy-tools-menu, .set-lang-slot')) host.append(picker());
+    for (const host of document.querySelectorAll('.welcome-panel, .opy-sidebar, .pf-account, .opy-tools-menu, .set-lang-slot')) {
+      host.append(picker(host.classList.contains('opy-tools-menu') || host.classList.contains('welcome-panel')));
+    }
   }
   async function setLocale(code) {
     write(STORE, code);
@@ -98,7 +108,8 @@
         // Primeira vez nesta aba: o idioma salvo na conta vence. Se a pessoa acabou de trocar aqui, a escolha local vence.
         if (tried !== locale) { try { sessionStorage.setItem('opy-locale-sync', server); } catch {} write(STORE, server); location.reload(); return; }
       }
-      if (JSON.stringify(info.languages) !== JSON.stringify(languages)) { languages = info.languages || languages; mountPickers(); }
+      const merged = [...MAIN_LANGS, ...(info.languages || []).filter(l => !MAIN_CODES.has(l.code))];
+      if (JSON.stringify(merged) !== JSON.stringify(languages)) { languages = merged; mountPickers(); }
       const overrides = info.overrides || {};
       if (Object.keys(overrides).some(k => dict[k] !== overrides[k])) { Object.assign(dict, overrides); compile(); translate(document.body); }
     }
