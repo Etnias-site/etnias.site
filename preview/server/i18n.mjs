@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { roleOf } from './admin.mjs';
 
-export const i18nActions = ['set_locale', 'i18n_lang_add', 'i18n_lang_toggle', 'i18n_translator', 'i18n_suggest', 'i18n_review'];
+export const i18nActions = ['set_locale', 'i18n_lang_add', 'i18n_lang_toggle', 'i18n_translator', 'i18n_suggest', 'i18n_review', 'i18n_glossary_add'];
 export const BASE = 'pt-BR';
 // Catálogos completos mantidos no repositório (preview/i18n/<code>.json); as aprovações da comunidade se sobrepõem a eles.
 export const REFERENCE = [{ code: 'en', name: 'English', badge: '🌐' }, { code: 'es', name: 'Español', badge: '🌐' }];
@@ -124,6 +124,21 @@ export function i18nAction(state, actor, body, env = process.env, now = Date.now
     else fail(400, 'Escolha aprovar ou recusar.');
     s.reviewedBy = actor.name; s.reviewedAt = now;
     return {};
+  }
+  if (body.action === 'i18n_glossary_add') {
+    const lang = String(body.lang || '');
+    if (lang === BASE || !known(lang)) fail(400, 'Escolha um idioma cadastrado.');
+    if (!canTranslate(state, actor, lang, env)) fail(403, 'Você não está entre os tradutores deste idioma.');
+    const source = String(body.source || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    const text = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (source.length < 2 || !text) fail(400, 'Informe a palavra ou frase em português e a tradução.');
+    if (role) {
+      (i18n.approved[lang] ||= {})[source] = text;
+      return { approved: true };
+    }
+    i18n.suggestions = i18n.suggestions.filter(s => !(s.status === 'pendente' && s.lang === lang && s.source === source && s.by === keyOf(actor)));
+    i18n.suggestions.push({ id: `${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, lang, source, text, by: keyOf(actor), byName: actor.name, at: now, status: 'pendente', glossary: true });
+    return { approved: false };
   }
   fail(400, 'Ação de tradução desconhecida.');
 }

@@ -60,11 +60,13 @@ function extractReadableText(node) {
   return walk(node).replace(/\s+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-function renderTranslatedContent(box, text, targetLabel, projectMode) {
+function renderTranslatedContent(box, text, targetLabel, projectMode, extra) {
   box.replaceChildren();
   const head = document.createElement('div');
   head.className = 'opy-tr-head';
-  head.textContent = projectMode ? `🌿 Projeto colaborativo · ${targetLabel}` : `Traduzido para ${targetLabel}`;
+  head.textContent = projectMode
+    ? (extra?.partialGlossary ? `🌿 Glossário colaborativo · ${targetLabel}` : `🌿 Projeto colaborativo online · ${targetLabel}`)
+    : `Traduzido para ${targetLabel}`;
   const body = document.createElement('p');
   body.className = 'opy-tr-text';
   if (typeof window.OpyShared?.linkified === 'function') {
@@ -74,6 +76,14 @@ function renderTranslatedContent(box, text, targetLabel, projectMode) {
   }
   window.OpyUI?.stickerize?.(body, 32);
   box.append(head, body);
+  if (projectMode) {
+    const link = document.createElement('a');
+    link.href = '/admin/#traducoes';
+    link.className = 'opy-tr-contrib';
+    link.textContent = '✍️ Contribuir com termos em Traduções →';
+    link.style.cssText = 'display:inline-block;margin-top:5px;font-size:11.5px;font-weight:600;color:var(--accent,#a86438);text-decoration:underline';
+    box.append(link);
+  }
 }
 
 function attachTranslateControl(textEl, kind) {
@@ -134,7 +144,7 @@ function attachTranslateControl(textEl, kind) {
       if (!r.ok) throw new Error(j.error || 'Não foi possível traduzir agora.');
       lastLang = target;
       lastRes = j;
-      renderTranslatedContent(outBox, j.translated || currentText, j.targetLabel || target, !!j.projectMode);
+      renderTranslatedContent(outBox, j.translated || currentText, j.targetLabel || target, !!j.projectMode, j);
       outBox.hidden = false;
       showing = true;
       btn.textContent = 'Ocultar tradução';

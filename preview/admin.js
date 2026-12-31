@@ -824,6 +824,25 @@ const views = {
       box.append(rev);
     }
     const tr = idata.translations[ilang] || {};
+    if (lang.kind === 'community') {
+      const gCard = el('section', undefined, 'adm-card');
+      gCard.dataset.noI18n = '';
+      gCard.append(
+        el('h3', `✍️ Glossário colaborativo de ${lang.name}`),
+        el('p', 'Cadastre palavras, saudações ou frases livres em português e a tradução neste idioma. O botão 🌐 Traduzir em posts e comentários já usa imediatamente os termos aprovados aqui.', 'adm-muted')
+      );
+      const gf = el('form', undefined, 'adm-inline');
+      const gSrc = el('input'); gSrc.placeholder = 'Palavra ou frase em português (ex.: Olá comunidade)'; gSrc.required = true; gSrc.maxLength = 200;
+      const gTr = el('input'); gTr.placeholder = `Tradução em ${lang.name}`; gTr.required = true; gTr.maxLength = 400;
+      const gSub = el('button', idata.canReview ? 'Salvar e publicar' : 'Enviar sugestão', 'adm-btn is-primary'); gSub.type = 'submit';
+      gf.append(gSrc, gTr, gSub);
+      gf.onsubmit = e => {
+        e.preventDefault();
+        act18({ action: 'i18n_glossary_add', lang: ilang, source: gSrc.value.trim(), text: gTr.value.trim() }, idata.canReview ? `Termo salvo e ativo em ${lang.name}!` : 'Sugestão enviada para revisão.');
+      };
+      gCard.append(gf);
+      box.append(gCard);
+    }
     const bar = el('div', undefined, 'adm-inline');
     const search = el('input'); search.type = 'search'; search.placeholder = 'Buscar frase'; search.value = iquery; search.setAttribute('aria-label', 'Buscar frase');
     search.oninput = () => { iquery = search.value; ipage = 0; const pos = search.selectionStart; render(); const s2 = root.querySelector('.adm-i18n-search'); s2?.focus(); s2?.setSelectionRange(pos, pos); };

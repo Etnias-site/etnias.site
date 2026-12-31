@@ -82,16 +82,35 @@ export async function translatePostText({ text, target, accountId = '', approved
 
   const meta = TRANSLATE_TARGETS.find(t => t.code === tl);
   if (meta?.projectMode) {
+    const entries = Object.entries(approvedDict || {}).filter(([k, v]) => typeof k === 'string' && k.trim() && typeof v === 'string' && v.trim());
     const exact = approvedDict && typeof approvedDict[cleanText] === 'string' && approvedDict[cleanText].trim();
     if (exact) {
-      return { translated: exact, sourceLang: 'pt', targetLang: tl, targetLabel: meta.label, projectMode: false, cached: true };
+      return { translated: exact, sourceLang: 'pt', targetLang: tl, targetLabel: meta.label, projectMode: false, cached: true, approvedCount: entries.length };
+    }
+    // Aplica glossário colaborativo aprovado (frases e palavras da comunidade, maior correspondência primeiro)
+    if (entries.length) {
+      const sorted = entries.sort((a, b) => b[0].length - a[0].length);
+      let replaced = cleanText;
+      let hits = 0;
+      for (const [src, tr] of sorted) {
+        const esc = src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'giu');
+        if (re.test(replaced)) {
+          replaced = replaced.replace(re, tr);
+          hits++;
+        }
+      }
+      if (hits > 0) {
+        return { translated: replaced, sourceLang: 'pt', targetLang: tl, targetLabel: meta.label, projectMode: true, partialGlossary: true, hits, approvedCount: entries.length, cached: false };
+      }
     }
     return {
-      translated: `Esta língua indígena (${meta.label}) está em projeto colaborativo de escrita no Etnias — não usamos tradução automática inventada para preservar a fidelidade linguística. Tradutores da comunidade podem cadastrar palavras e frases em Maloca dos Caciques → Traduções.`,
+      translated: `Projeto colaborativo online (${meta.label}): ${entries.length ? `${entries.length} termo(s) aprovado(s) no glossário, mas esta frase ainda não foi traduzida.` : 'ainda sem termos aprovados neste idioma.'} Tradutores da comunidade podem adicionar palavras e frases em Maloca dos Caciques → Traduções.`,
       sourceLang: 'pt',
       targetLang: tl,
       targetLabel: meta.label,
       projectMode: true,
+      approvedCount: entries.length,
       cached: false
     };
   }
