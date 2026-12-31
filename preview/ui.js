@@ -481,7 +481,176 @@
     setTimeout(() => mo.disconnect(), 15000);
   }
 
-  // ---------- Emojis no compositor de publicação: insere no texto (como nos comentários) em vez de anexar como foto ----------
+  // ---------- Emojis no compositor de publicação: insere imagem real do emoji no texto (nunca anexa como foto nem mostra o nome) ----------
+  const EMOJI_ANY_RE = /:([a-z0-9_-]{2,32}):|\[([^\[\]\n]{1,40})\]/gi;
+  const resolveTokenUrl = rawTok => {
+    const m1 = /^:([a-z0-9_-]{2,32}):$/i.exec(rawTok);
+    if (m1) {
+      const k = m1[1];
+      const em = /^etnia_(\d{2})$/i.exec(k);
+      if (em) return `/assets/opy/icons/emogismo/etnia-${em[1]}.png?v=20261207v2`;
+      if (k === 'like') return '/assets/opy/icons/maraca-like-color.png';
+      const st = window.OpyShared?.state;
+      const allReacts = [...(st?.reactionAll || []), ...(st?.reactionSet || [])];
+      const match = allReacts.find(r => r && r.id === k);
+      if (match) return match.mediaId ? ('/api/media?id=' + match.mediaId) : (match.assetUrl || '');
+      return '';
+    }
+    const m2 = /^\[([^\[\]\n]{1,40})\]$/.exec(rawTok);
+    if (m2) {
+      const key = fold(m2[1]);
+      return catalog?.get(key) || BUILTIN[key] || '';
+    }
+    return '';
+  };
+
+  let richEditorSyncing = false;
+  let richEditorEl = null;
+
+  const serializeRichEditor = ed => {
+    const walk = node => {
+      if (node.nodeType === 3) return node.nodeValue || '';
+      if (node.nodeType !== 1) return '';
+      const tag = node.tagName;
+      if (tag === 'IMG') return node.dataset.token || '';
+      if (tag === 'BR') return '\n';
+      let out = '';
+      for (const ch of node.childNodes) out += walk(ch);
+      if (tag === 'DIV' || tag === 'P') out = '\n' + out;
+      return out;
+    };
+    let text = '';
+    for (const ch of ed.childNodes) text += walk(ch);
+    return text.replace(/^\n/, '').replace(/\u00a0/g, ' ');
+  };
+
+  const renderRichEditorFromValue = (ed, rawVal) => {
+    const s = String(rawVal || '');
+    const frag = document.createDocumentFragment();
+    let last = 0, m;
+    EMOJI_ANY_RE.lastIndex = 0;
+    const appendPlain = str => {
+      const parts = str.split('\n');
+      parts.forEach((p, idx) => {
+        if (idx > 0) frag.append(document.createElement('br'));
+        if (p) frag.append(document.createTextNode(p));
+      });
+    };
+    while ((m = EMOJI_ANY_RE.exec(s))) {
+      const tok = m[0];
+      const url = resolveTokenUrl(tok);
+      if (!url) continue;
+      if (m.index > last) appendPlain(s.slice(last, m.index));
+      const im = document.createElement('img');
+      im.className = 'opy-inline-emoji opy-ed-emoji';
+      im.src = url;
+      im.alt = '';
+      im.dataset.token = tok;
+      im.setAttribute('contenteditable', 'false');
+      im.draggable = false;
+      frag.append(im);
+      last = m.index + tok.length;
+    }
+    if (last < s.length) appendPlain(s.slice(last));
+    ed.replaceChildren(frag);
+  };
+
+  const placeCaretAtEnd = ed => {
+    try {
+      const sel = window.getSelection();
+      if (!sel) return;
+      const range = document.createRange();
+      range.selectNodeContents(ed);
+      range.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch {}
+  };
+
+  const mountRichPostEditor = () => {
+    const field = document.getElementById('preview-text');
+    if (!field || field.dataset.opyRichBound === '1') return;
+    field.dataset.opyRichBound = '1';
+    field.classList.add('opy-rich-hidden-ta');
+
+    const ed = document.createElement('div');
+    ed.className = 'opy-rich-editor postText';
+    ed.contentEditable = 'true';
+    ed.setAttribute('role', 'textbox');
+    ed.setAttribute('aria-multiline', 'true');
+    ed.setAttribute('aria-label', field.getAttribute('aria-label') || 'Compartilhe com a comunidade');
+    ed.dataset.placeholder = field.getAttribute('placeholder') || 'No que você está pensando?';
+    field.after(ed);
+    richEditorEl = ed;
+
+    const pushToTextarea = () => {
+      richEditorSyncing = true;
+      try {
+        const nextVal = serializeRichEditor(ed);
+        if (field.value !== nextVal) {
+          field.value = nextVal;
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      } finally {
+        richEditorSyncing = false;
+      }
+    };
+
+    const pullFromTextarea = (focusEnd = false) => {
+      if (richEditorSyncing) return;
+      renderRichEditorFromValue(ed, field.value);
+      if (focusEnd) {
+        ed.focus();
+        placeCaretAtEnd(ed);
+      }
+    };
+
+    ed.addEventListener('input', pushToTextarea);
+    ed.addEventListener('keyup', pushToTextarea);
+    ed.addEventListener('blur', pushToTextarea);
+    field.form?.addEventListener('submit', () => pushToTextarea(), true);
+    ed.addEventListener('paste', e => {
+      e.preventDefault();
+      const txt = (e.clipboardData || window.clipboardData)?.getData('text/plain') || '';
+      if (!txt) return;
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount) {
+        const r = sel.getRangeAt(0);
+        r.deleteContents();
+        const node = document.createTextNode(txt);
+        r.insertNode(node);
+        r.setStartAfter(node);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      } else {
+        ed.append(document.createTextNode(txt));
+      }
+      pushToTextarea();
+    });
+
+    field.addEventListener('input', () => pullFromTextarea(false));
+    field.addEventListener('focus', () => {
+      if (document.activeElement === field) {
+        ed.focus();
+        placeCaretAtEnd(ed);
+      }
+    });
+    field.form?.addEventListener('reset', () => setTimeout(() => pullFromTextarea(false), 0));
+
+    // Garante limpeza quando o diálogo fecha/abre após publicar
+    const dlg = field.closest('dialog');
+    if (dlg) {
+      dlg.addEventListener('close', () => setTimeout(() => pullFromTextarea(false), 0));
+    }
+
+    // Sincronização inicial (caso já exista rascunho)
+    pullFromTextarea(false);
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountRichPostEditor);
+  else mountRichPostEditor();
+
   const insertAtCursor = (field, tok) => {
     const start = field.selectionStart ?? field.value.length;
     const end = field.selectionEnd ?? field.value.length;
@@ -494,7 +663,13 @@
     const pos = start + chunk.length;
     try { field.setSelectionRange(pos, pos); } catch {}
     field.dispatchEvent(new Event('input', { bubbles: true }));
-    field.focus();
+    if (richEditorEl) {
+      renderRichEditorFromValue(richEditorEl, field.value);
+      richEditorEl.focus();
+      placeCaretAtEnd(richEditorEl);
+    } else {
+      field.focus();
+    }
   };
   document.addEventListener('opy:attach-emoji', e => {
     const field = document.getElementById('preview-text');

@@ -1103,3 +1103,10 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
   #opy-compose-dialog .compose-video-choices{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}
   #opy-compose-dialog .compose-video-choices>button{width:100%!important;height:28px!important;min-height:28px!important;max-height:28px!important;padding:0 8px!important;font-size:11.5px!important;border-radius:7px!important}
 }
+/* Editor visual de texto no Novo post (mostra a imagem real dos emojis enquanto digita) */
+.opy-rich-hidden-ta{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;pointer-events:none!important}
+.opy-rich-editor{min-height:110px;max-height:42vh;overflow-y:auto;width:100%;box-sizing:border-box;padding:10px 4px;font:inherit;font-size:18px;line-height:1.45;color:inherit;outline:none;white-space:pre-wrap;word-break:break-word;cursor:text}
+.opy-rich-editor:empty::before{content:attr(data-placeholder);opacity:.55;pointer-events:none}
+.opy-rich-editor .opy-ed-emoji{display:inline-block;width:1.45em;height:1.45em;vertical-align:middle;object-fit:contain;margin:0 .1em;user-select:none}
+.compose-editor-box[data-bg-color] .opy-rich-editor{color:#fff!important;text-align:center;font-weight:700;font-size:21px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;align-content:center;min-height:190px;padding:24px 16px}
+.compose-editor-box[data-bg-color] .opy-rich-editor:empty::before{color:rgba(255,255,255,.78);opacity:1}
