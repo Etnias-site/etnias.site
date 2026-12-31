@@ -1091,3 +1091,8 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
   .mk-vitrine-acts>.mk-icon-btn{flex:0 0 28px!important;width:28px!important;min-width:28px!important;font-size:13px!important}
   .mk-vitrine-acts>.mk-cart-btn{font-size:11px!important;padding:0 6px!important}
 }
+/* Seletor de emojis no compositor: abas de categoria visíveis sem scrollbar sobreposta */
+.opy-emoji-tabs{flex-shrink:0!important;min-height:34px!important;align-items:center!important;padding-bottom:0!important;scrollbar-width:none!important}
+.opy-emoji-tabs::-webkit-scrollbar{display:none!important}
+#opy-compose-dialog #compose-emoji-box{max-height:250px!important;overflow:visible!important}
+#opy-compose-dialog #compose-emoji-box .opy-emoji-grid{max-height:145px!important}

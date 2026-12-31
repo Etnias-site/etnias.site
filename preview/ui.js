@@ -480,4 +480,45 @@
     mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
     setTimeout(() => mo.disconnect(), 15000);
   }
+
+  // ---------- Emojis no compositor de publicação: insere no texto (como nos comentários) em vez de anexar como foto ----------
+  const insertAtCursor = (field, tok) => {
+    const start = field.selectionStart ?? field.value.length;
+    const end = field.selectionEnd ?? field.value.length;
+    const before = field.value.slice(0, start);
+    const after = field.value.slice(end);
+    const sepBefore = before && !/\s$/.test(before) ? ' ' : '';
+    const sepAfter = after && !/^\s/.test(after) ? ' ' : ' ';
+    const chunk = sepBefore + tok + sepAfter;
+    field.value = before + chunk + after;
+    const pos = start + chunk.length;
+    try { field.setSelectionRange(pos, pos); } catch {}
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.focus();
+  };
+  document.addEventListener('opy:attach-emoji', e => {
+    const field = document.getElementById('preview-text');
+    if (!field) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const url = String(e.detail?.url || '');
+    const rawName = String(e.detail?.name || '').replace(/\.png$/i, '').trim();
+    let tok = '';
+    const em = /etnia-(\d{2})\.png/i.exec(url);
+    if (em) {
+      tok = `:etnia_${em[1]}:`;
+    } else {
+      const st = window.OpyShared?.state;
+      const allReacts = [...(st?.reactionAll || []), ...(st?.reactionSet || [])];
+      const match = allReacts.find(r => {
+        if (!r) return false;
+        const rUrl = r.mediaId ? ('/api/media?id=' + r.mediaId) : (r.assetUrl || (r.id === 'like' ? '/assets/opy/icons/maraca-like-color.png' : ''));
+        return (rUrl && url && (rUrl === url || url.split('?')[0] === rUrl.split('?')[0]))
+          || (rawName && r.label && fold(r.label) === fold(rawName));
+      });
+      if (match?.id) tok = `:${match.id}:`;
+      else if (rawName) tok = `[${rawName}]`;
+    }
+    if (tok) insertAtCursor(field, tok);
+  }, true);
 })();
