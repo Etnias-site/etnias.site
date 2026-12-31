@@ -1,6 +1,7 @@
 // Serviço de tradução ao vivo para publicações e comentários (Português, English, Español, Guarani, Quechua, Aimará, Français).
 // Preserva @menções, #hashtags, URLs e emojis indígenas (:etnia_XX:, [Figurinha]) sem corrompê-los.
 import { createLruCache } from './cache.mjs';
+import { BASE_INDIGENOUS_GLOSSARIES } from './indigenous-glossaries.mjs';
 
 export const TRANSLATE_TARGETS = Object.freeze([
   { code: 'pt', label: 'Português (Brasil)', indigenous: false, projectMode: false },
@@ -72,7 +73,7 @@ function unmaskTokens(text, tokens) {
   return String(text || '').replace(/OPYTOK(\d+)X/gi, (_, n) => tokens[Number(n)] ?? '');
 }
 
-export async function translatePostText({ text, target, accountId = '', approvedDict = null, fetchImpl = fetch } = {}) {
+export async function translatePostText({ text, target, accountId = '', approvedDict = null, useBaseGlossary = !approvedDict, fetchImpl = fetch } = {}) {
   const cleanText = String(text || '').replace(/\r\n/g, '\n').trim();
   if (!cleanText) throw Object.assign(new Error('Nenhum texto para traduzir.'), { status: 400 });
   if (cleanText.length > 2500) throw Object.assign(new Error('Texto muito longo para tradução (máximo 2.500 caracteres).'), { status: 400 });
@@ -82,12 +83,17 @@ export async function translatePostText({ text, target, accountId = '', approved
 
   const meta = TRANSLATE_TARGETS.find(t => t.code === tl);
   if (meta?.projectMode) {
-    const entries = Object.entries(approvedDict || {}).filter(([k, v]) => typeof k === 'string' && k.trim() && typeof v === 'string' && v.trim());
-    const exact = approvedDict && typeof approvedDict[cleanText] === 'string' && approvedDict[cleanText].trim();
-    if (exact) {
-      return { translated: exact, sourceLang: 'pt', targetLang: tl, targetLabel: meta.label, projectMode: false, cached: true, approvedCount: entries.length };
+    const mergedDict = { ...(useBaseGlossary ? (BASE_INDIGENOUS_GLOSSARIES[tl] || {}) : {}), ...(approvedDict || {}) };
+    const entries = Object.entries(mergedDict).filter(([k, v]) => typeof k === 'string' && k.trim() && typeof v === 'string' && v.trim());
+    const fromApproved = approvedDict && typeof approvedDict[cleanText] === 'string' && approvedDict[cleanText].trim();
+    if (fromApproved) {
+      return { translated: fromApproved, sourceLang: 'pt', targetLang: tl, targetLabel: meta.label, projectMode: false, cached: true, approvedCount: entries.length };
     }
-    // Aplica glossário colaborativo aprovado (frases e palavras da comunidade, maior correspondência primeiro)
+    const exact = mergedDict[cleanText] || mergedDict[cleanText.toLowerCase()];
+    if (typeof exact === 'string' && exact.trim()) {
+      return { translated: exact.trim(), sourceLang: 'pt', targetLang: tl, targetLabel: meta.label, projectMode: true, partialGlossary: true, hits: 1, cached: true, approvedCount: entries.length };
+    }
+    // Aplica glossário base + glossário colaborativo aprovado pela comunidade (maior correspondência primeiro)
     if (entries.length) {
       const sorted = entries.sort((a, b) => b[0].length - a[0].length);
       let replaced = cleanText;
@@ -96,7 +102,12 @@ export async function translatePostText({ text, target, accountId = '', approved
         const esc = src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'giu');
         if (re.test(replaced)) {
-          replaced = replaced.replace(re, tr);
+          replaced = replaced.replace(re, match => {
+            if (match[0] && match[0] === match[0].toUpperCase() && match[0] !== match[0].toLowerCase()) {
+              return tr[0].toUpperCase() + tr.slice(1);
+            }
+            return tr;
+          });
           hits++;
         }
       }
@@ -105,7 +116,7 @@ export async function translatePostText({ text, target, accountId = '', approved
       }
     }
     return {
-      translated: `Projeto colaborativo online (${meta.label}): ${entries.length ? `${entries.length} termo(s) aprovado(s) no glossário, mas esta frase ainda não foi traduzida.` : 'ainda sem termos aprovados neste idioma.'} Tradutores da comunidade podem adicionar palavras e frases em Maloca dos Caciques → Traduções.`,
+      translated: `Projeto colaborativo online (${meta.label} · ${entries.length} termos na base): esta frase ainda não possui termos correspondentes no glossário. Cadastre novas palavras em Maloca dos Caciques → Traduções.`,
       sourceLang: 'pt',
       targetLang: tl,
       targetLabel: meta.label,
