@@ -1051,16 +1051,21 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
 #story-viewer[data-kind="text"] .sv-caption .opy-inline-emoji,#story-viewer[data-kind="text"] .sv-caption .opy-inline-sticker,.sv-caption-solo .opy-inline-emoji,.sv-caption-solo .opy-inline-sticker{width:2.1em;height:2.1em}
 #story-viewer[data-kind="text"] .sv-caption .opy-inline-emoji.is-solo,.sv-caption-solo .opy-inline-emoji.is-solo{width:3.8em;height:3.8em}
 /* Modal de Cartão de Compartilhamento (estilo X.com com marca etnias.site) */
-.opy-share-card-dlg{max-width:480px;width:calc(100% - 24px);padding:18px;border:1px solid var(--color-border,#d8e0db);border-radius:18px;background:var(--color-surface,#fff);color:var(--color-text,#14201a);box-shadow:0 20px 50px rgba(0,0,0,.28)}
+.opy-share-card-dlg{max-width:440px;width:calc(100% - 24px);padding:16px;border:1px solid var(--color-border,#d8e0db);border-radius:16px;background:var(--color-surface,#fff);color:var(--color-text,#14201a);box-shadow:0 20px 50px rgba(0,0,0,.28);box-sizing:border-box}
 .opy-share-card-dlg::backdrop{background:rgba(10,18,14,.62);backdrop-filter:blur(4px)}
-.opy-sc-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
-.opy-sc-head strong{font-size:16px}
-.opy-sc-close{border:0;background:transparent;font-size:18px;cursor:pointer;color:inherit;padding:4px 8px;border-radius:8px}
-.opy-sc-themes{display:flex;gap:8px;margin-bottom:12px}
-.opy-sc-chip{flex:1;padding:7px 10px;border-radius:999px;border:1px solid var(--color-border,#cbd5e1);background:transparent;color:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.opy-sc-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.opy-sc-head strong{font-size:15px;line-height:1.2}
+.opy-sc-close{border:0;background:transparent;font-size:16px;line-height:1;cursor:pointer;color:inherit;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;padding:0}
+.opy-sc-close:hover{background:var(--color-surface-2,rgba(0,0,0,.06))}
+.opy-sc-themes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.opy-sc-chip{height:32px;min-height:32px;padding:0 10px;border-radius:999px;border:1px solid var(--color-border,#cbd5e1);background:transparent;color:inherit;font-size:12.5px;font-weight:600;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;white-space:nowrap}
 .opy-sc-chip.is-active{background:#163d2c;color:#fff;border-color:#163d2c}
-.opy-sc-preview{background:var(--color-surface-2,#f1f5f3);border-radius:14px;padding:10px;max-height:58vh;overflow:auto;display:flex;justify-content:center;align-items:flex-start;margin-bottom:14px}
-.opy-sc-img{display:block;width:100%;height:auto;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
-.opy-sc-status{margin:24px 0;font-size:13.5px;opacity:.8;text-align:center}
-.opy-sc-actions{display:flex;flex-wrap:wrap;gap:8px}
-.opy-sc-actions button{flex:1 1 auto;min-height:40px;font-size:13.5px}
+.opy-sc-preview{background:var(--color-surface-2,#f1f5f3);border-radius:12px;padding:8px;max-height:56vh;overflow:auto;display:flex;justify-content:center;align-items:flex-start;margin-bottom:12px}
+.opy-sc-img{display:block;width:100%;height:auto;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+.opy-sc-status{margin:20px 0;font-size:13px;opacity:.8;text-align:center}
+.opy-sc-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch}
+.opy-sc-actions button{height:36px!important;min-height:36px!important;padding:0 10px!important;margin:0!important;font-size:12.5px!important;font-weight:600!important;line-height:1!important;border-radius:10px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:5px!important;white-space:nowrap!important;box-sizing:border-box!important;width:100%!important}
+@media (max-width:420px){
+  .opy-sc-actions{gap:6px}
+  .opy-sc-actions button{height:34px!important;min-height:34px!important;padding:0 6px!important;font-size:11.5px!important}
+}

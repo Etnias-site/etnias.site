@@ -204,14 +204,19 @@ async function renderShareCanvas(post, themeKey = 'light') {
   const brandCenterY = avY + avSize / 2;
   ctx.fillStyle = T.brand;
   ctx.fillText(brandText, brandRight, brandCenterY);
-  const logoSize = 44;
+  const logoSize = 46;
   if (logoImg && logoImg.naturalWidth > 0) {
     const lx = brandRight - brandW - logoSize - 12;
     const ly = brandCenterY - logoSize / 2;
     ctx.save();
-    drawRoundedRect(ctx, lx, ly, logoSize, logoSize, 10);
+    drawRoundedRect(ctx, lx, ly, logoSize, logoSize, 11);
+    if (themeKey === 'dark') {
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+    }
     ctx.clip();
-    ctx.drawImage(logoImg, lx, ly, logoSize, logoSize);
+    const padLogo = themeKey === 'dark' ? 4 : 0;
+    ctx.drawImage(logoImg, lx + padLogo, ly + padLogo, logoSize - padLogo * 2, logoSize - padLogo * 2);
     ctx.restore();
   }
 
@@ -379,11 +384,11 @@ async function openShareCardModal(post) {
   const btnLight = document.createElement('button');
   btnLight.type = 'button';
   btnLight.className = 'opy-sc-chip is-active';
-  btnLight.textContent = '☀️ Claro (estilo X)';
+  btnLight.textContent = '☀️ Claro';
   const btnDark = document.createElement('button');
   btnDark.type = 'button';
   btnDark.className = 'opy-sc-chip';
-  btnDark.textContent = '🌙 Escuro (Etnias)';
+  btnDark.textContent = '🌙 Escuro';
   themeRow.append(btnLight, btnDark);
 
   const previewWrap = document.createElement('div');
@@ -398,25 +403,25 @@ async function openShareCardModal(post) {
   const btnShare = document.createElement('button');
   btnShare.type = 'button';
   btnShare.className = 'opy-primary';
-  btnShare.textContent = '📲 Compartilhar imagem';
+  btnShare.textContent = 'Compartilhar';
   btnShare.disabled = true;
 
   const btnDownload = document.createElement('button');
   btnDownload.type = 'button';
   btnDownload.className = 'preview-secondary';
-  btnDownload.textContent = '⬇️ Baixar PNG';
+  btnDownload.textContent = 'Baixar PNG';
   btnDownload.disabled = true;
 
   const btnCopy = document.createElement('button');
   btnCopy.type = 'button';
   btnCopy.className = 'preview-secondary';
-  btnCopy.textContent = '🔗 Copiar link';
+  btnCopy.textContent = 'Copiar link';
   btnCopy.onclick = async () => {
     try {
       await navigator.clipboard.writeText(post.shareUrl);
       window.OpyShared?.toast?.('Link copiado ✓');
-      btnCopy.textContent = 'Link copiado ✓';
-      setTimeout(() => { btnCopy.textContent = '🔗 Copiar link'; }, 1800);
+      btnCopy.textContent = 'Copiado ✓';
+      setTimeout(() => { btnCopy.textContent = 'Copiar link'; }, 1800);
     } catch {
       prompt('Link da publicação:', post.shareUrl);
     }
