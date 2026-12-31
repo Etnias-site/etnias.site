@@ -3,14 +3,15 @@
 // Cartão de compartilhamento de publicações (estilo X.com) com logo oficial do Etnias.site.
 // Gera imagem PNG em alta resolução (1080px) no navegador para compartilhar fora da rede (Instagram, WhatsApp, Stories).
 
-const LOGO_URL = '/assets/opy/etnias-logo.png';
+const LOGO_URL = '/assets/opy/icon-192.png';
+const LOGO_FALLBACK_URL = '/assets/opy/etnias-logo.png';
 const THEMES = {
   light: {
     bg: '#ffffff',
     text: '#0f1419',
     muted: '#536471',
     accent: '#1d9bf0',
-    brand: '#163d2c',
+    brand: '#a86438',
     border: '#e5e7eb',
     avatarBg: '#1f5c3f',
     avatarFg: '#ffffff'
@@ -20,7 +21,7 @@ const THEMES = {
     text: '#f2f6f3',
     muted: '#9bb0a4',
     accent: '#4ade80',
-    brand: '#f2f6f3',
+    brand: '#d99862',
     border: '#25352d',
     avatarBg: '#2e7d53',
     avatarFg: '#ffffff'
@@ -120,11 +121,12 @@ async function renderShareCanvas(post, themeKey = 'light') {
   const PAD = 68;
   const INNER = W - PAD * 2;
 
-  const [logoImg, avatarImg, photoImg] = await Promise.all([
+  const [logoPrimary, avatarImg, photoImg] = await Promise.all([
     loadImage(LOGO_URL),
     loadImage(post.avatar || ''),
     loadImage(post.photoUrl || '')
   ]);
+  const logoImg = logoPrimary || await loadImage(LOGO_FALLBACK_URL);
 
   const measureCanvas = document.createElement('canvas');
   const mctx = measureCanvas.getContext('2d');
@@ -204,20 +206,22 @@ async function renderShareCanvas(post, themeKey = 'light') {
   const brandCenterY = avY + avSize / 2;
   ctx.fillStyle = T.brand;
   ctx.fillText(brandText, brandRight, brandCenterY);
-  const logoSize = 44;
-  if (logoImg && logoImg.naturalWidth > 0) {
-    const lx = brandRight - brandW - logoSize - 12;
-    const ly = brandCenterY - logoSize / 2;
+  const logoH = 44;
+  let logoW = 0;
+  if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
+    logoW = Math.round(logoH * (logoImg.naturalWidth / logoImg.naturalHeight));
+    const lx = brandRight - brandW - logoW - 12;
+    const ly = brandCenterY - logoH / 2;
     ctx.save();
-    drawRoundedRect(ctx, lx, ly, logoSize, logoSize, 10);
+    drawRoundedRect(ctx, lx, ly, logoW, logoH, 10);
     ctx.clip();
-    ctx.drawImage(logoImg, lx, ly, logoSize, logoSize);
+    ctx.drawImage(logoImg, lx, ly, logoW, logoH);
     ctx.restore();
   }
 
   // Nome + @usuário à esquerda
   const textStartX = avX + avSize + 24;
-  const maxNameW = brandRight - brandW - logoSize - 36 - textStartX;
+  const maxNameW = brandRight - brandW - logoW - 36 - textStartX;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.font = '700 35px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -379,11 +383,11 @@ async function openShareCardModal(post) {
   const btnLight = document.createElement('button');
   btnLight.type = 'button';
   btnLight.className = 'opy-sc-chip is-active';
-  btnLight.textContent = '☀️ Claro (estilo X)';
+  btnLight.textContent = '☀️ Claro';
   const btnDark = document.createElement('button');
   btnDark.type = 'button';
   btnDark.className = 'opy-sc-chip';
-  btnDark.textContent = '🌙 Escuro (Etnias)';
+  btnDark.textContent = '🌙 Escuro';
   themeRow.append(btnLight, btnDark);
 
   const previewWrap = document.createElement('div');
@@ -398,25 +402,25 @@ async function openShareCardModal(post) {
   const btnShare = document.createElement('button');
   btnShare.type = 'button';
   btnShare.className = 'opy-primary';
-  btnShare.textContent = '📲 Compartilhar imagem';
+  btnShare.textContent = 'Compartilhar';
   btnShare.disabled = true;
 
   const btnDownload = document.createElement('button');
   btnDownload.type = 'button';
   btnDownload.className = 'preview-secondary';
-  btnDownload.textContent = '⬇️ Baixar PNG';
+  btnDownload.textContent = 'Baixar PNG';
   btnDownload.disabled = true;
 
   const btnCopy = document.createElement('button');
   btnCopy.type = 'button';
   btnCopy.className = 'preview-secondary';
-  btnCopy.textContent = '🔗 Copiar link';
+  btnCopy.textContent = 'Copiar link';
   btnCopy.onclick = async () => {
     try {
       await navigator.clipboard.writeText(post.shareUrl);
       window.OpyShared?.toast?.('Link copiado ✓');
-      btnCopy.textContent = 'Link copiado ✓';
-      setTimeout(() => { btnCopy.textContent = '🔗 Copiar link'; }, 1800);
+      btnCopy.textContent = 'Copiado ✓';
+      setTimeout(() => { btnCopy.textContent = 'Copiar link'; }, 1800);
     } catch {
       prompt('Link da publicação:', post.shareUrl);
     }
