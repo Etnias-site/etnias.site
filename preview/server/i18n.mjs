@@ -79,8 +79,8 @@ export function i18nAction(state, actor, body, env = process.env, now = Date.now
     if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(code)) fail(400, 'Use um código de idioma como "gn", "yrl" ou "tpw-BR".');
     if (name.length < 2) fail(400, 'Informe o nome do idioma.');
     if (known(code)) fail(409, 'Esse idioma já existe.');
-    const preset = INDIGENOUS_PRESETS.find(p => p.code === code);
-    i18n.languages.push({ code, name, badge: preset?.badge || '🌐', enabled: body.enabled === true, createdAt: now, by: keyOf(actor) });
+    const badge = typeof body.badge === 'string' && body.badge.trim() ? body.badge.trim().slice(0, 8) : '🌐';
+    i18n.languages.push({ code, name, badge, enabled: body.enabled === true, createdAt: now, by: keyOf(actor) });
     return {};
   }
   if (body.action === 'i18n_lang_toggle') {

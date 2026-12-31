@@ -776,7 +776,7 @@ const views = {
             try {
               for (const p of missingCore) {
                 const exists = idata.languages.find(l => l.code === p.code);
-                if (!exists) await post({ action: 'i18n_lang_add', code: p.code, name: p.name, enabled: true });
+                if (!exists) await post({ action: 'i18n_lang_add', code: p.code, name: p.name, badge: p.badge || '🌿', enabled: true });
                 else if (!exists.enabled) await post({ action: 'i18n_lang_toggle', code: p.code, enabled: true });
               }
               toast('Línguas indígenas ativadas no menu da plataforma!');
@@ -791,7 +791,7 @@ const views = {
           const head = el('div', undefined, 'adm-preset-head');
           const tag = el('span', p.status === 'catalogo_pronto' ? 'Catálogo pronto' : 'Projeto de escrita', 'adm-preset-tag' + (p.status === 'catalogo_pronto' ? ' is-ready' : ''));
           head.append(el('strong', `${p.name} (${p.code})`), tag);
-          const addBtn = btn(p.status === 'catalogo_pronto' ? `Adicionar e ativar ${p.name}` : `Iniciar e ativar ${p.name}`, () => act18({ action: 'i18n_lang_add', code: p.code, name: p.name, enabled: true }, `${p.name} adicionado e ativado no menu da plataforma!`), p.status === 'catalogo_pronto' ? 'is-primary' : '');
+          const addBtn = btn(p.status === 'catalogo_pronto' ? `Adicionar e ativar ${p.name}` : `Iniciar e ativar ${p.name}`, () => act18({ action: 'i18n_lang_add', code: p.code, name: p.name, badge: p.badge || '🌿', enabled: true }, `${p.name} adicionado e ativado no menu da plataforma!`), p.status === 'catalogo_pronto' ? 'is-primary' : '');
           item.append(head, el('small', p.note, 'adm-muted'), addBtn);
           grid.append(item);
         });
