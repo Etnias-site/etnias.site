@@ -1096,3 +1096,10 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
 .opy-emoji-tabs::-webkit-scrollbar{display:none!important}
 #opy-compose-dialog #compose-emoji-box{max-height:250px!important;overflow:visible!important}
 #opy-compose-dialog #compose-emoji-box .opy-emoji-grid{max-height:145px!important}
+/* Botões compactos e alinhados lado a lado no Novo post (estilo Páginas, PC e celular) */
+#opy-compose-dialog .compose-video-choices{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important;margin:8px 0!important}
+#opy-compose-dialog .compose-video-choices>button,#opy-compose-dialog .compose-panel>button.preview-secondary,#opy-compose-dialog .compose-panel>button.opy-primary{display:inline-flex!important;align-items:center!important;justify-content:center!important;height:30px!important;min-height:30px!important;max-height:30px!important;padding:0 10px!important;margin:0!important;font-size:12px!important;font-weight:600!important;line-height:1!important;border-radius:8px!important;white-space:nowrap!important;box-sizing:border-box!important;flex:0 1 auto!important}
+@media (max-width:600px){
+  #opy-compose-dialog .compose-video-choices{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}
+  #opy-compose-dialog .compose-video-choices>button{width:100%!important;height:28px!important;min-height:28px!important;max-height:28px!important;padding:0 8px!important;font-size:11.5px!important;border-radius:7px!important}
+}
