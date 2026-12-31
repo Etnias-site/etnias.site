@@ -11,7 +11,7 @@ const THEMES = {
     text: '#0f1419',
     muted: '#536471',
     accent: '#1d9bf0',
-    brand: '#163d2c',
+    brand: '#a86438',
     border: '#e5e7eb',
     avatarBg: '#1f5c3f',
     avatarFg: '#ffffff'
@@ -21,7 +21,7 @@ const THEMES = {
     text: '#f2f6f3',
     muted: '#9bb0a4',
     accent: '#4ade80',
-    brand: '#f2f6f3',
+    brand: '#d99862',
     border: '#25352d',
     avatarBg: '#2e7d53',
     avatarFg: '#ffffff'
