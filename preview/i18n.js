@@ -52,8 +52,8 @@
   });
   async function load() {
     let base = {};
-    if (REFERENCE.includes(locale)) {
-      try { const r = await fetch(`/assets/i18n/${locale}.json?v=${document.documentElement.dataset.i18nVersion || ''}`); if (r.ok) base = await r.json(); } catch {}
+    if (locale !== BASE) {
+      try { const r = await fetch(`/assets/i18n/${encodeURIComponent(locale)}.json?v=${document.documentElement.dataset.i18nVersion || ''}`); if (r.ok) base = await r.json(); } catch {}
     }
     dict = { ...base, ...dict }; compile(); ready = true;
     document.documentElement.lang = locale;

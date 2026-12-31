@@ -7,6 +7,21 @@ export const i18nActions = ['set_locale', 'i18n_lang_add', 'i18n_lang_toggle', '
 export const BASE = 'pt-BR';
 // Catálogos completos mantidos no repositório (preview/i18n/<code>.json); as aprovações da comunidade se sobrepõem a eles.
 export const REFERENCE = [{ code: 'en', name: 'English', badge: '🌐' }, { code: 'es', name: 'Español', badge: '🌐' }];
+// Presets oficiais de línguas indígenas (1 clique no Painel Admin → Traduções):
+// Guarani já possui catálogo base pronto em preview/i18n/gn.json; Aruaque, Terena, Nheengatu, Tupi Antigo e demais entram como projetos colaborativos de escrita.
+export const INDIGENOUS_PRESETS = [
+  { code: 'gn', name: 'Guarani', badge: '🌿', status: 'catalogo_pronto', note: 'Catálogo base completo pronto para ativação imediata e revisão comunitária.' },
+  { code: 'arw', name: 'Aruaque', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de escrita (família Aruak · afinidade linguística com Terena).' },
+  { code: 'ter', name: 'Terena', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de escrita (família Aruak · afinidade com Aruaque).' },
+  { code: 'yrl', name: 'Nheengatu', badge: '🌿', status: 'projeto_escrita', note: 'Língua geral amazônica (Ñe’ẽgatu) — projeto colaborativo de escrita.' },
+  { code: 'tpw', name: 'Tupi Antigo', badge: '🌿', status: 'projeto_escrita', note: 'Tupi Antigo (Abá-ñe’ẽnga) — projeto colaborativo de escrita e preservação.' },
+  { code: 'qu', name: 'Quechua', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de interface (tradução de posts já ativa no feed).' },
+  { code: 'ay', name: 'Aimará', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de interface (tradução de posts já ativa no feed).' },
+  { code: 'tca', name: 'Tikuna', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de escrita comunitária.' },
+  { code: 'kgp', name: 'Kaingang', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de escrita comunitária.' },
+  { code: 'guu', name: 'Yanomami', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de escrita comunitária.' },
+  { code: 'tuo', name: 'Tukano', badge: '🌿', status: 'projeto_escrita', note: 'Projeto colaborativo de escrita comunitária.' }
+];
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const keyOf = a => `id:${a.id}`;
 let sourceCache;
@@ -121,8 +136,10 @@ export function i18nView(state, viewer, env = process.env) {
   const approved = state.i18n?.approved || {};
   const languages = languagesOf(state, true).filter(l => l.code !== BASE && (role || mine.includes(l.code))).map(l => {
     const ref = l.kind === 'reference' ? referenceCatalog(l.code) : {};
+    const staticCat = referenceCatalog(l.code);
+    const catalogCount = Object.keys(staticCat).length;
     const done = source.filter(s => approved[l.code]?.[s] || ref[s]).length;
-    return { code: l.code, name: l.name, kind: l.kind, enabled: l.enabled, done, total: source.length };
+    return { code: l.code, name: l.name, kind: l.kind, enabled: l.enabled, done, total: source.length, hasCatalog: catalogCount > 0, catalogCount };
   });
   const codes = new Set(languages.map(l => l.code));
   const suggestions = (state.i18n?.suggestions || []).filter(s => codes.has(s.lang)).slice(-500).reverse();
@@ -131,5 +148,5 @@ export function i18nView(state, viewer, env = process.env) {
     const a = (state.accounts || []).find(x => x.id === id);
     return a ? { key: keyOf(a), name: a.name, username: a.username, langs } : null;
   }).filter(Boolean) : [];
-  return { role: role || 'translator', canManage: role === 'admin', canReview: !!role, languages, source, translations, suggestions, translators };
+  return { role: role || 'translator', canManage: role === 'admin', canReview: !!role, languages, source, translations, suggestions, translators, indigenousPresets: INDIGENOUS_PRESETS };
 }
