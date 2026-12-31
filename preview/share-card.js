@@ -3,7 +3,8 @@
 // Cartão de compartilhamento de publicações (estilo X.com) com logo oficial do Etnias.site.
 // Gera imagem PNG em alta resolução (1080px) no navegador para compartilhar fora da rede (Instagram, WhatsApp, Stories).
 
-const LOGO_URL = '/assets/opy/etnias-logo.png';
+const LOGO_URL = '/assets/opy/icon-192.png';
+const LOGO_FALLBACK_URL = '/assets/opy/etnias-logo.png';
 const THEMES = {
   light: {
     bg: '#ffffff',
@@ -120,11 +121,12 @@ async function renderShareCanvas(post, themeKey = 'light') {
   const PAD = 68;
   const INNER = W - PAD * 2;
 
-  const [logoImg, avatarImg, photoImg] = await Promise.all([
+  const [logoPrimary, avatarImg, photoImg] = await Promise.all([
     loadImage(LOGO_URL),
     loadImage(post.avatar || ''),
     loadImage(post.photoUrl || '')
   ]);
+  const logoImg = logoPrimary || await loadImage(LOGO_FALLBACK_URL);
 
   const measureCanvas = document.createElement('canvas');
   const mctx = measureCanvas.getContext('2d');
@@ -204,25 +206,22 @@ async function renderShareCanvas(post, themeKey = 'light') {
   const brandCenterY = avY + avSize / 2;
   ctx.fillStyle = T.brand;
   ctx.fillText(brandText, brandRight, brandCenterY);
-  const logoSize = 46;
-  if (logoImg && logoImg.naturalWidth > 0) {
-    const lx = brandRight - brandW - logoSize - 12;
-    const ly = brandCenterY - logoSize / 2;
+  const logoH = 44;
+  let logoW = 0;
+  if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
+    logoW = Math.round(logoH * (logoImg.naturalWidth / logoImg.naturalHeight));
+    const lx = brandRight - brandW - logoW - 12;
+    const ly = brandCenterY - logoH / 2;
     ctx.save();
-    drawRoundedRect(ctx, lx, ly, logoSize, logoSize, 11);
-    if (themeKey === 'dark') {
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-    }
+    drawRoundedRect(ctx, lx, ly, logoW, logoH, 10);
     ctx.clip();
-    const padLogo = themeKey === 'dark' ? 4 : 0;
-    ctx.drawImage(logoImg, lx + padLogo, ly + padLogo, logoSize - padLogo * 2, logoSize - padLogo * 2);
+    ctx.drawImage(logoImg, lx, ly, logoW, logoH);
     ctx.restore();
   }
 
   // Nome + @usuário à esquerda
   const textStartX = avX + avSize + 24;
-  const maxNameW = brandRight - brandW - logoSize - 36 - textStartX;
+  const maxNameW = brandRight - brandW - logoW - 36 - textStartX;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.font = '700 35px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
