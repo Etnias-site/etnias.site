@@ -2,21 +2,25 @@
 // Uso: node scripts/i18n-extract.mjs   (rode depois de exportar as páginas)
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-const root = new URL('..', import.meta.url).pathname;
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('..', import.meta.url));
 const out = new Set();
 const clean = s => s.replace(/\s+/g, ' ').trim();
 const decode = s => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ');
-const looksLikeText = s => s.length >= 2 && /[A-Za-zÀ-ú]/.test(s) && (/[À-ú]/.test(s) || /\s/.test(s) || /^[A-ZÀ-Ú][a-zà-ú]+$/.test(s))
-  && !/^(https?:|\/|#|\.|\[|data:|image\/|video\/|application\/)/.test(s) && !/[<>;=]|=>|\$\(|\d(px|ms|s)\b|display-mode|\b(rem|var\(|function|const|return)\b/.test(s);
-const add = s => { s = clean(decode(s)); if (looksLikeText(s) && s.length <= 400) out.add(s); };
+const looksLikeText = s => s.length >= 2 && s.length <= 220 && /[A-Za-zÀ-ú]/.test(s) && (/[À-ú]/.test(s) || /\s/.test(s) || /^[A-ZÀ-Ú][a-zà-ú]+$/.test(s))
+  && !/^(https?:|\/|#|\.|\[|data:|image\/|video\/|application\/|audio\/|text\/)/.test(s)
+  && !/[<>;={}]|=>|\$\(|\d(px|ms|s|vh|vw|%)\b|display-mode|\b(rem|var\(|function|const|let|return|rgba?\(|linear-gradient|SELECT |INSERT |UPDATE |DELETE |CREATE TABLE)\b/i.test(s);
+const add = s => { s = clean(decode(s)); if (looksLikeText(s)) out.add(s); };
 function walk(dir, files = []) { for (const f of readdirSync(dir)) { const p = join(dir, f); statSync(p).isDirectory() ? walk(p, files) : files.push(p); } return files; }
 for (const file of walk(join(root, 'preview/dist/public')).filter(f => f.endsWith('.html'))) {
   const html = readFileSync(file, 'utf8').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>/g, '');
   for (const m of html.matchAll(/>([^<>]+)</g)) add(m[1]);
   for (const m of html.matchAll(/\s(?:placeholder|aria-label|title|alt)="([^"]+)"/g)) add(m[1]);
 }
-const js = ['preview/preview.js', 'preview/chat.js', 'preview/calls.js', 'preview/live.js', 'preview/stories.js', 'preview/creator.js', 'preview/admin.js'].map(f => join(root, f));
-const server = readdirSync(join(root, 'preview/server')).filter(f => f.endsWith('.mjs')).map(f => join(root, 'preview/server', f));
+const SKIP_JS = new Set(['sw.js', 'middleware.js', 'entrar.js', 'guardiao-br-geo.js', 'guardiao-map.js']);
+const SKIP_SRV = new Set(['municipios.mjs', 'etnia.mjs', 'iara.mjs']);
+const js = readdirSync(join(root, 'preview')).filter(f => f.endsWith('.js') && !SKIP_JS.has(f) && !f.startsWith('admin-')).map(f => join(root, 'preview', f));
+const server = readdirSync(join(root, 'preview/server')).filter(f => f.endsWith('.mjs') && !SKIP_SRV.has(f)).map(f => join(root, 'preview/server', f));
 for (const file of [...js, ...server]) {
   const src = readFileSync(file, 'utf8');
   for (const m of src.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)) add(m[1].replace(/\\'/g, "'"));

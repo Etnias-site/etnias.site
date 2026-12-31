@@ -17,6 +17,7 @@ import { handleShippingHttp, syncShipmentTracking } from '../preview/server/ship
 import { sendFile } from '../preview/server/files.mjs';
 import shareHandler from '../preview/server/share.mjs';
 import guestCallHandler from '../preview/server/groupcalls-guest.mjs';
+import { translatePostText } from '../preview/server/translate.mjs';
 import { handleRum, purgeRum } from '../preview/server/rum.mjs';
 const root = resolve('preview/dist/public');
 const docsRealtimeRoot = resolve('docs/realtime');
@@ -232,6 +233,26 @@ const server = http.createServer(async (req, res) => {
       res.setHeader('Cache-Control', 'private, no-store');
       return res.end(await readFile(docFile));
     } catch { res.writeHead(404); return res.end(); }
+  }
+  // Tradução sob demanda de publicações e comentários (Inglês, Espanhol, Português, Guarani, Quechua, Aimará, Francês).
+  if (path === '/api/translate') {
+    if (req.method !== 'POST') { res.writeHead(405, { 'Content-Type': 'application/json' }); return res.end('{"error":"Método não permitido."}'); }
+    const authHeader = String(req.headers.authorization || '');
+    const tok = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : sessionCookie(req);
+    const sess = tok ? await verifySession(tok, process.env.OPY_SESSION_SECRET) : null;
+    if (!sess || !await sessionActive(sess)) { res.writeHead(401, { 'Content-Type': 'application/json' }); return res.end('{"error":"Entre na sua conta para traduzir."}'); }
+    const parts = []; let size = 0;
+    for await (const chunk of req) { size += chunk.length; if (size > 16 * 1024) { res.writeHead(413, { Connection: 'close' }); res.end(); return req.destroy(); } parts.push(chunk); }
+    let body;
+    try { body = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end('{"error":"JSON inválido."}'); }
+    try {
+      const out = await translatePostText({ text: body?.text, target: body?.target, accountId: sess.accountId || sess.id });
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' });
+      return res.end(JSON.stringify(out));
+    } catch (err) {
+      res.writeHead(err.status || 502, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ error: err.message || 'Não foi possível traduzir agora.' }));
+    }
   }
   if (path === '/api/community' || path === '/api/broadcasting/auth' || path === '/api/media' || path === '/api/link-image' || path === '/api/live/auth' || pathname.startsWith('/api/auth/google/') || pathname.startsWith('/live/recordings/')) {
     if (req.method === 'GET' && path === '/api/community') {

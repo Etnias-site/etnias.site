@@ -753,14 +753,35 @@ const views = {
     for (const l of idata.languages) {
       const card = el('button', undefined, 'adm-lang' + (l.code === ilang ? ' is-on' : '')); card.type = 'button'; card.onclick = () => { ilang = l.code; ipage = 0; render(); };
       card.dataset.noI18n = '';
-      const pct = Math.round(l.done / Math.max(l.total, 1) * 100);
-      const bar = el('span', undefined, 'adm-lang-bar'); const fill = el('span'); fill.style.width = pct + '%'; bar.append(fill);
-      card.append(el('strong', l.name), el('small', `${l.code} · ${pct}%${l.kind === 'community' && !l.enabled ? ' · inativo' : ''}`), bar);
+      const pct = Math.round((l.done || (l.hasCatalog ? l.catalogCount : 0)) / Math.max(l.total, 1) * 100);
+      const bar = el('span', undefined, 'adm-lang-bar'); const fill = el('span'); fill.style.width = Math.min(100, pct) + '%'; bar.append(fill);
+      card.append(el('strong', l.name), el('small', `${l.code} · ${Math.min(100, pct)}%${l.kind === 'community' && l.hasCatalog ? ' · catálogo pronto' : ''}${l.kind === 'community' && !l.enabled ? ' · inativo' : ''}`), bar);
       langs.append(card);
     }
     box.append(langs);
     const lang = idata.languages.find(l => l.code === ilang);
     if (idata.canManage) {
+      const presets = (idata.indigenousPresets || []).filter(p => !idata.languages.some(l => l.code === p.code));
+      if (presets.length) {
+        const pCard = el('section', undefined, 'adm-card');
+        pCard.dataset.noI18n = '';
+        pCard.append(
+          el('h3', '🌿 Línguas indígenas e projetos de escrita'),
+          el('p', 'Adicione línguas indígenas mapeadas em 1 clique. O Guarani já vem com catálogo base completo pronto; Aruaque (afinidade com Terena), Terena, Nheengatu e Tupi Antigo entram como projetos colaborativos para tradutores da comunidade escreverem e revisarem.', 'adm-muted')
+        );
+        const grid = el('div', undefined, 'adm-presets-grid');
+        presets.forEach(p => {
+          const item = el('div', undefined, 'adm-preset-item');
+          const head = el('div', undefined, 'adm-preset-head');
+          const tag = el('span', p.status === 'catalogo_pronto' ? 'Catálogo pronto' : 'Projeto de escrita', 'adm-preset-tag' + (p.status === 'catalogo_pronto' ? ' is-ready' : ''));
+          head.append(el('strong', `${p.name} (${p.code})`), tag);
+          const addBtn = btn(p.status === 'catalogo_pronto' ? `Adicionar ${p.name}` : `Iniciar projeto ${p.name}`, () => act18({ action: 'i18n_lang_add', code: p.code, name: p.name }, `${p.name} adicionado! Clique no cartão acima para revisar ou ativar.`), p.status === 'catalogo_pronto' ? 'is-primary' : '');
+          item.append(head, el('small', p.note, 'adm-muted'), addBtn);
+          grid.append(item);
+        });
+        pCard.append(grid);
+        box.append(pCard);
+      }
       const manage = el('details', undefined, 'adm-card'); manage.append(el('summary', 'Idiomas e tradutores'));
       const add = el('form', undefined, 'adm-inline');
       const code = el('input'); code.placeholder = 'Código (ex.: gn, yrl)'; code.required = true; code.maxLength = 12; code.setAttribute('aria-label', 'Código do idioma');
