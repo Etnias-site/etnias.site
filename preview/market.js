@@ -2273,11 +2273,11 @@ async function renderMarketPage(root) {
         if (!p.available || p.stock <= 0) pic.append(make('span', 'Indisponível', 'mk-badge is-danger'));
         const body = make('div', undefined, 'mk-card-body');
         body.append(make('small', [p.category, p.location, (p.variations || []).length ? `${p.variations.length} opções` : ''].filter(Boolean).join(' · ')), make('strong', p.title), priceNode(p), make('p', p.excerpt, 'mk-excerpt'));
-        const acts = make('div', undefined, 'mk-card-acts');
+        const acts = make('div', undefined, 'mk-card-acts mk-vitrine-acts');
         const likeB = button(p.liked ? '♥' : '♡', async () => { await api({ action: 'market_like_toggle', productId: p.id }); await reload(); }, acts);
-        likeB.className = 'cx-mini-btn' + (p.liked ? ' is-on' : ''); likeB.setAttribute('aria-label', 'Curtir produto');
+        likeB.className = 'cx-mini-btn mk-icon-btn' + (p.liked ? ' is-on' : ''); likeB.setAttribute('aria-label', 'Curtir produto');
         const favB = button(p.interested ? '★' : '☆', async () => { await api({ action: 'market_interest_toggle', productId: p.id }); await reload(); }, acts);
-        favB.className = 'cx-mini-btn' + (p.interested ? ' is-on' : ''); favB.setAttribute('aria-label', 'Favoritar produto');
+        favB.className = 'cx-mini-btn mk-icon-btn' + (p.interested ? ' is-on' : ''); favB.setAttribute('aria-label', 'Favoritar produto');
         if (p.available !== false && (p.effectivePriceCents || p.priceCents) > 0 && p.stock > 0) {
           const defVar = (p.variations || []).find(v => v.stock > 0) || p.variations?.[0] || null;
           const addB = button('+ Carrinho', async () => {
@@ -2288,7 +2288,7 @@ async function renderMarketPage(root) {
               await reload();
             } catch (err) { showError(err.message); }
           }, acts);
-          addB.className = 'opy-primary cx-chat-mini';
+          addB.className = 'opy-primary cx-chat-mini mk-cart-btn';
         }
         if (d.affiliate?.status === 'ativo' && p.commissionPct > 0) {
           const refB = button(`Indicar (${p.commissionPct}%)`, async () => {
