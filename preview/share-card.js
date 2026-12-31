@@ -194,7 +194,7 @@ async function renderShareCanvas(post, themeKey = 'light') {
       bgCardH = Math.max(400, textHeight + 136);
     } else {
       mctx.font = `400 ${bodyFontSize}px ${FONT_SANS}`;
-      const maxLines = (photoImg || post.repost || post.poll?.length) ? 14 : 26;
+      const maxLines = (photoImg || post.repost || post.poll?.length) ? 22 : 30;
       const raw = wrapParagraphs(mctx, cleanText, INNER);
       clippedLines = raw.slice(0, maxLines);
       if (raw.length > maxLines && clippedLines.length) {
@@ -204,11 +204,11 @@ async function renderShareCanvas(post, themeKey = 'light') {
     }
   }
 
-  // Foto ou capa de vídeo
+  // Foto ou capa de vídeo (sempre proporcional, sem cortar a imagem pela metade)
   let photoH = 0;
   if (photoImg && photoImg.naturalWidth > 0 && photoImg.naturalHeight > 0) {
     const ratio = photoImg.naturalHeight / photoImg.naturalWidth;
-    photoH = Math.min(620, Math.max(280, Math.round(INNER * ratio)));
+    photoH = Math.min(1200, Math.max(220, Math.round(INNER * ratio)));
   } else if (post.isVideo) {
     photoH = 380;
   }
@@ -227,14 +227,14 @@ async function renderShareCanvas(post, themeKey = 'light') {
     if (rText) {
       mctx.font = `400 30px ${FONT_SANS}`;
       const rawR = wrapParagraphs(mctx, rText, INNER - 64);
-      repostLines = rawR.slice(0, 8);
-      if (rawR.length > 8 && repostLines.length) {
+      repostLines = rawR.slice(0, 16);
+      if (rawR.length > 16 && repostLines.length) {
         repostLines[repostLines.length - 1] = repostLines[repostLines.length - 1].replace(/\s*\S*$/, '') + '…';
       }
       repostTextH = measureLinesHeight(repostLines, 42);
     }
     if (repostPhotoImg && repostPhotoImg.naturalWidth > 0 && repostPhotoImg.naturalHeight > 0) {
-      repostPhotoH = Math.min(360, Math.max(200, Math.round((INNER - 64) * (repostPhotoImg.naturalHeight / repostPhotoImg.naturalWidth))));
+      repostPhotoH = Math.min(1050, Math.max(200, Math.round((INNER - 64) * (repostPhotoImg.naturalHeight / repostPhotoImg.naturalWidth))));
     }
     repostBoxH = 74 + (repostTextH ? repostTextH + 18 : 0) + (repostPhotoH ? repostPhotoH + 18 : 0) + 18;
   }
@@ -416,7 +416,9 @@ async function renderShareCanvas(post, themeKey = 'light') {
     drawRoundedRect(ctx, PAD, y, INNER, photoH, 24);
     ctx.clip();
     if (photoImg && photoImg.naturalWidth > 0) {
-      const scale = Math.max(INNER / photoImg.naturalWidth, photoH / photoImg.naturalHeight);
+      ctx.fillStyle = T.subBg;
+      ctx.fillRect(PAD, y, INNER, photoH);
+      const scale = Math.min(INNER / photoImg.naturalWidth, photoH / photoImg.naturalHeight);
       const dw = photoImg.naturalWidth * scale;
       const dh = photoImg.naturalHeight * scale;
       ctx.drawImage(photoImg, PAD + (INNER - dw) / 2, y + (photoH - dh) / 2, dw, dh);
@@ -533,7 +535,9 @@ async function renderShareCanvas(post, themeKey = 'light') {
       ctx.save();
       drawRoundedRect(ctx, rx, ry, rw, repostPhotoH, 16);
       ctx.clip();
-      const sc = Math.max(rw / repostPhotoImg.naturalWidth, repostPhotoH / repostPhotoImg.naturalHeight);
+      ctx.fillStyle = T.bg;
+      ctx.fillRect(rx, ry, rw, repostPhotoH);
+      const sc = Math.min(rw / repostPhotoImg.naturalWidth, repostPhotoH / repostPhotoImg.naturalHeight);
       const dw = repostPhotoImg.naturalWidth * sc;
       const dh = repostPhotoImg.naturalHeight * sc;
       ctx.drawImage(repostPhotoImg, rx + (rw - dw) / 2, ry + (repostPhotoH - dh) / 2, dw, dh);
