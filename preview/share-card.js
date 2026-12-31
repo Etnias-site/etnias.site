@@ -1,30 +1,44 @@
 (function () {
 'use strict';
 // Cartão de compartilhamento de publicações (estilo X.com) com logo oficial do Etnias.site.
-// Gera imagem PNG em alta resolução (1080px) no navegador para compartilhar fora da rede (Instagram, WhatsApp, Stories).
+// Suporta todos os tipos de publicação: texto, texto colorido (bgColor), fotos/carrossel, vídeo, repost, enquete e sentimento.
 
 const LOGO_URL = '/assets/opy/icon-192.png';
 const LOGO_FALLBACK_URL = '/assets/opy/etnias-logo.png';
+
+const BG_COLOR_GRADIENTS = {
+  terracota: ['#b84a27', '#8a3116'],
+  floresta: ['#2d5a3c', '#1a3b26'],
+  urucum: ['#c93b2b', '#7d1e14'],
+  ocre: ['#b87a27', '#7a4c12'],
+  noite: ['#261d16', '#0e0a07'],
+  rio: ['#176b87', '#0e3d52']
+};
+
 const THEMES = {
   light: {
     bg: '#ffffff',
+    subBg: '#f6f8f7',
     text: '#0f1419',
     muted: '#536471',
     accent: '#1d9bf0',
     brand: '#a86438',
     border: '#e5e7eb',
     avatarBg: '#1f5c3f',
-    avatarFg: '#ffffff'
+    avatarFg: '#ffffff',
+    pollFill: 'rgba(29, 155, 240, 0.16)'
   },
   dark: {
     bg: '#111916',
+    subBg: '#18241f',
     text: '#f2f6f3',
     muted: '#9bb0a4',
     accent: '#4ade80',
     brand: '#d99862',
     border: '#25352d',
     avatarBg: '#2e7d53',
-    avatarFg: '#ffffff'
+    avatarFg: '#ffffff',
+    pollFill: 'rgba(74, 222, 128, 0.18)'
   }
 };
 
@@ -37,6 +51,19 @@ function loadImage(src) {
     img.onerror = () => resolve(null);
     img.src = src;
   });
+}
+
+function captureVideoFrame(videoEl) {
+  try {
+    if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) return '';
+    const c = document.createElement('canvas');
+    c.width = videoEl.videoWidth;
+    c.height = videoEl.videoHeight;
+    c.getContext('2d').drawImage(videoEl, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.85);
+  } catch {
+    return '';
+  }
 }
 
 function initialsOf(name) {
@@ -93,7 +120,6 @@ function wrapParagraphs(ctx, text, maxWidth) {
         cur = test;
       } else {
         if (cur) lines.push(cur);
-        // Palavra gigante sem espaço
         if (ctx.measureText(w).width > maxWidth) {
           let chunk = '';
           for (const ch of w) {
@@ -115,55 +141,126 @@ function wrapParagraphs(ctx, text, maxWidth) {
   return lines;
 }
 
+function measureLinesHeight(lines, lineH) {
+  let h = 0;
+  for (const ln of lines) h += ln === '' ? Math.round(lineH * 0.58) : lineH;
+  return h;
+}
+
 async function renderShareCanvas(post, themeKey = 'light') {
   const T = THEMES[themeKey] || THEMES.light;
   const W = 1080;
   const PAD = 68;
   const INNER = W - PAD * 2;
+  const FONT_SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
-  const [logoPrimary, avatarImg, photoImg] = await Promise.all([
+  const [logoPrimary, avatarImg, photoImg, repostPhotoImg] = await Promise.all([
     loadImage(LOGO_URL),
     loadImage(post.avatar || ''),
-    loadImage(post.photoUrl || '')
+    loadImage(post.photoUrl || ''),
+    loadImage(post.repost?.photoUrl || '')
   ]);
   const logoImg = logoPrimary || await loadImage(LOGO_FALLBACK_URL);
 
   const measureCanvas = document.createElement('canvas');
   const mctx = measureCanvas.getContext('2d');
-  const bodyFontSize = (post.text || '').length > 520 ? 31 : (post.text || '').length > 260 ? 35 : 40;
-  const lineH = Math.round(bodyFontSize * 1.42);
-  mctx.font = `400 ${bodyFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
-  const lines = wrapParagraphs(mctx, post.text || '', INNER);
-  const maxLines = photoImg ? 18 : 28;
-  const clippedLines = lines.slice(0, maxLines);
-  if (lines.length > maxLines && clippedLines.length) {
-    clippedLines[clippedLines.length - 1] = clippedLines[clippedLines.length - 1].replace(/\s*\S*$/, '') + '…';
+
+  const cleanText = cleanPostText(post.text || '');
+  const bgColors = (!photoImg && !post.isVideo && !post.poll?.length && post.bgColor && BG_COLOR_GRADIENTS[post.bgColor])
+    ? BG_COLOR_GRADIENTS[post.bgColor]
+    : null;
+
+  // Sentimento (opcional)
+  const feelingH = post.feeling ? 42 : 0;
+
+  // Bloco de texto principal (normal ou cartão colorido)
+  let bodyFontSize = cleanText.length > 520 ? 31 : cleanText.length > 260 ? 35 : 40;
+  let lineH = Math.round(bodyFontSize * 1.42);
+  let clippedLines = [];
+  let bgCardH = 0;
+  let textHeight = 0;
+
+  if (cleanText) {
+    if (bgColors) {
+      bodyFontSize = cleanText.length > 180 ? 38 : cleanText.length > 90 ? 44 : 52;
+      lineH = Math.round(bodyFontSize * 1.38);
+      mctx.font = `700 ${bodyFontSize}px ${FONT_SANS}`;
+      const raw = wrapParagraphs(mctx, cleanText, INNER - 112);
+      clippedLines = raw.slice(0, 14);
+      if (raw.length > 14 && clippedLines.length) {
+        clippedLines[clippedLines.length - 1] = clippedLines[clippedLines.length - 1].replace(/\s*\S*$/, '') + '…';
+      }
+      textHeight = measureLinesHeight(clippedLines, lineH);
+      bgCardH = Math.max(400, textHeight + 136);
+    } else {
+      mctx.font = `400 ${bodyFontSize}px ${FONT_SANS}`;
+      const maxLines = (photoImg || post.repost || post.poll?.length) ? 14 : 26;
+      const raw = wrapParagraphs(mctx, cleanText, INNER);
+      clippedLines = raw.slice(0, maxLines);
+      if (raw.length > maxLines && clippedLines.length) {
+        clippedLines[clippedLines.length - 1] = clippedLines[clippedLines.length - 1].replace(/\s*\S*$/, '') + '…';
+      }
+      textHeight = measureLinesHeight(clippedLines, lineH);
+    }
   }
 
-  let textHeight = 0;
-  for (const ln of clippedLines) textHeight += ln === '' ? Math.round(lineH * 0.58) : lineH;
-
+  // Foto ou capa de vídeo
   let photoH = 0;
   if (photoImg && photoImg.naturalWidth > 0 && photoImg.naturalHeight > 0) {
     const ratio = photoImg.naturalHeight / photoImg.naturalWidth;
-    photoH = Math.min(600, Math.max(260, Math.round(INNER * ratio)));
+    photoH = Math.min(620, Math.max(280, Math.round(INNER * ratio)));
+  } else if (post.isVideo) {
+    photoH = 380;
   }
 
-  const headerH = 128;
+  // Enquete (poll)
+  const pollItems = Array.isArray(post.poll) ? post.poll.slice(0, 6) : [];
+  const pollH = pollItems.length ? (pollItems.length * 76 + 16) : 0;
+
+  // Repost
+  let repostLines = [];
+  let repostTextH = 0;
+  let repostPhotoH = 0;
+  let repostBoxH = 0;
+  if (post.repost) {
+    const rText = cleanPostText(post.repost.text || '');
+    if (rText) {
+      mctx.font = `400 30px ${FONT_SANS}`;
+      const rawR = wrapParagraphs(mctx, rText, INNER - 64);
+      repostLines = rawR.slice(0, 8);
+      if (rawR.length > 8 && repostLines.length) {
+        repostLines[repostLines.length - 1] = repostLines[repostLines.length - 1].replace(/\s*\S*$/, '') + '…';
+      }
+      repostTextH = measureLinesHeight(repostLines, 42);
+    }
+    if (repostPhotoImg && repostPhotoImg.naturalWidth > 0 && repostPhotoImg.naturalHeight > 0) {
+      repostPhotoH = Math.min(360, Math.max(200, Math.round((INNER - 64) * (repostPhotoImg.naturalHeight / repostPhotoImg.naturalWidth))));
+    }
+    repostBoxH = 74 + (repostTextH ? repostTextH + 18 : 0) + (repostPhotoH ? repostPhotoH + 18 : 0) + 18;
+  }
+
+  const headerH = 122;
   const footerH = 74;
-  const gapAfterText = photoH ? 34 : 18;
-  const H = Math.max(760, PAD + headerH + (textHeight ? textHeight + gapAfterText : 0) + (photoH ? photoH + 28 : 0) + footerH + PAD - 12);
+  let contentH = feelingH;
+  if (bgColors) contentH += bgCardH + 24;
+  else if (textHeight) contentH += textHeight + 28;
+  if (photoH) contentH += photoH + 28;
+  if (pollH) contentH += pollH + 20;
+  if (repostBoxH) contentH += repostBoxH + 24;
+  if (contentH === 0) contentH = 160;
+
+  const H = Math.max(760, PAD + headerH + contentH + footerH + PAD - 12);
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  // Fundo
+  // Fundo do cartão
   ctx.fillStyle = T.bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Cabeçalho: Avatar + Nome + @usuário (esquerda) | Logo + etnias.site (direita)
+  // Cabeçalho: Avatar + Nome + @usuário (esquerda) | Casinha + etnias.site (direita)
   const avSize = 96;
   const avX = PAD;
   const avY = PAD;
@@ -182,24 +279,23 @@ async function renderShareCanvas(post, themeKey = 'light') {
     ctx.fillStyle = T.avatarBg;
     ctx.fillRect(avX, avY, avSize, avSize);
     ctx.fillStyle = T.avatarFg;
-    ctx.font = '700 38px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.font = `700 38px ${FONT_SANS}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(initialsOf(post.author), avX + avSize / 2, avY + avSize / 2 + 2);
   }
   ctx.restore();
 
-  // Borda sutil no avatar
   ctx.beginPath();
   ctx.arc(avX + avSize / 2, avY + avSize / 2, avSize / 2, 0, Math.PI * 2);
   ctx.strokeStyle = T.border;
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Marca no canto superior direito: Logo + etnias.site (estilo X.com)
+  // Marca no topo direito: casinha proporcional + etnias.site na cor de terra
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'right';
-  ctx.font = '800 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.font = `800 34px ${FONT_SANS}`;
   const brandText = 'etnias.site';
   const brandW = ctx.measureText(brandText).width;
   const brandRight = W - PAD;
@@ -219,12 +315,12 @@ async function renderShareCanvas(post, themeKey = 'light') {
     ctx.restore();
   }
 
-  // Nome + @usuário à esquerda
+  // Nome + selo verificado + @usuário
   const textStartX = avX + avSize + 24;
   const maxNameW = brandRight - brandW - logoW - 36 - textStartX;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.font = '700 35px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.font = `700 35px ${FONT_SANS}`;
   ctx.fillStyle = T.text;
   let authorName = String(post.author || 'Etnias');
   while (ctx.measureText(authorName).width > maxNameW && authorName.length > 4) {
@@ -250,44 +346,200 @@ async function renderShareCanvas(post, themeKey = 'light') {
   }
 
   const handle = post.handle || (post.username ? '@' + String(post.username).replace(/^@/, '') : 'etnias.site');
-  ctx.font = '400 28px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.font = `400 28px ${FONT_SANS}`;
   ctx.fillStyle = T.muted;
   ctx.fillText(handle, textStartX, avY + 80);
 
-  // Corpo do texto
-  let y = PAD + headerH + bodyFontSize * 0.85;
-  ctx.font = `400 ${bodyFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
-  ctx.textAlign = 'left';
-  for (const ln of clippedLines) {
-    if (ln === '') {
-      y += Math.round(lineH * 0.58);
-      continue;
-    }
-    let x = PAD;
-    for (const tok of tokenizeLine(ln)) {
-      ctx.fillStyle = tok.accent ? T.accent : T.text;
-      ctx.fillText(tok.text, x, y);
-      x += ctx.measureText(tok.text).width;
-    }
-    y += lineH;
+  // Cursor vertical do corpo
+  let y = PAD + headerH;
+
+  // 1. Sentimento
+  if (post.feeling) {
+    ctx.font = `600 26px ${FONT_SANS}`;
+    ctx.fillStyle = T.muted;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(post.feeling, PAD, y + 24);
+    y += feelingH;
   }
 
-  // Foto da publicação (se existir)
-  if (photoImg && photoH > 0) {
-    const py = y - lineH + gapAfterText;
+  // 2. Corpo: texto colorido (post-bg-card) OU texto normal
+  if (bgColors && clippedLines.length) {
+    const grad = ctx.createLinearGradient(PAD, y, PAD + INNER, y + bgCardH);
+    grad.addColorStop(0, bgColors[0]);
+    grad.addColorStop(1, bgColors[1]);
     ctx.save();
-    drawRoundedRect(ctx, PAD, py, INNER, photoH, 24);
-    ctx.clip();
-    const scale = Math.max(INNER / photoImg.naturalWidth, photoH / photoImg.naturalHeight);
-    const dw = photoImg.naturalWidth * scale;
-    const dh = photoImg.naturalHeight * scale;
-    ctx.drawImage(photoImg, PAD + (INNER - dw) / 2, py + (photoH - dh) / 2, dw, dh);
+    drawRoundedRect(ctx, PAD, y, INNER, bgCardH, 28);
+    ctx.fillStyle = grad;
+    ctx.fill();
     ctx.restore();
-    drawRoundedRect(ctx, PAD, py, INNER, photoH, 24);
+
+    ctx.font = `700 ${bodyFontSize}px ${FONT_SANS}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    let ty = y + Math.round((bgCardH - textHeight) / 2) + Math.round(bodyFontSize * 0.88);
+    for (const ln of clippedLines) {
+      if (ln === '') {
+        ty += Math.round(lineH * 0.58);
+        continue;
+      }
+      ctx.fillText(ln, PAD + INNER / 2, ty);
+      ty += lineH;
+    }
+    ctx.textAlign = 'left';
+    y += bgCardH + 24;
+  } else if (clippedLines.length) {
+    let ty = y + Math.round(bodyFontSize * 0.85);
+    ctx.font = `400 ${bodyFontSize}px ${FONT_SANS}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    for (const ln of clippedLines) {
+      if (ln === '') {
+        ty += Math.round(lineH * 0.58);
+        continue;
+      }
+      let x = PAD;
+      for (const tok of tokenizeLine(ln)) {
+        ctx.fillStyle = tok.accent ? T.accent : T.text;
+        ctx.fillText(tok.text, x, ty);
+        x += ctx.measureText(tok.text).width;
+      }
+      ty += lineH;
+    }
+    y += textHeight + 28;
+  }
+
+  // 3. Foto ou vídeo da publicação
+  if (photoH > 0) {
+    ctx.save();
+    drawRoundedRect(ctx, PAD, y, INNER, photoH, 24);
+    ctx.clip();
+    if (photoImg && photoImg.naturalWidth > 0) {
+      const scale = Math.max(INNER / photoImg.naturalWidth, photoH / photoImg.naturalHeight);
+      const dw = photoImg.naturalWidth * scale;
+      const dh = photoImg.naturalHeight * scale;
+      ctx.drawImage(photoImg, PAD + (INNER - dw) / 2, y + (photoH - dh) / 2, dw, dh);
+    } else {
+      const vGrad = ctx.createLinearGradient(PAD, y, PAD + INNER, y + photoH);
+      vGrad.addColorStop(0, '#1c2b23');
+      vGrad.addColorStop(1, '#0f1713');
+      ctx.fillStyle = vGrad;
+      ctx.fillRect(PAD, y, INNER, photoH);
+    }
+    if (post.isVideo) {
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath();
+      ctx.arc(PAD + INNER / 2, y + photoH / 2, 54, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(PAD + INNER / 2 - 16, y + photoH / 2 - 24);
+      ctx.lineTo(PAD + INNER / 2 - 16, y + photoH / 2 + 24);
+      ctx.lineTo(PAD + INNER / 2 + 26, y + photoH / 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (post.extraPhotosCount > 0) {
+      const pill = `+${post.extraPhotosCount} foto${post.extraPhotosCount > 1 ? 's' : ''}`;
+      ctx.font = `700 24px ${FONT_SANS}`;
+      const pw = ctx.measureText(pill).width + 32;
+      drawRoundedRect(ctx, PAD + INNER - pw - 18, y + photoH - 58, pw, 42, 21);
+      ctx.fillStyle = 'rgba(15,20,25,0.78)';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pill, PAD + INNER - pw / 2 - 18, y + photoH - 37);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+    }
+    ctx.restore();
+    drawRoundedRect(ctx, PAD, y, INNER, photoH, 24);
     ctx.strokeStyle = T.border;
     ctx.lineWidth = 2;
     ctx.stroke();
-    y = py + photoH + 28;
+    y += photoH + 28;
+  }
+
+  // 4. Enquete (poll)
+  if (pollItems.length) {
+    const totalVotes = pollItems.reduce((s, o) => s + (Number(o.votes) || 0), 0);
+    for (const opt of pollItems) {
+      const pct = totalVotes > 0 ? Math.round(((Number(opt.votes) || 0) / totalVotes) * 100) : 0;
+      ctx.save();
+      drawRoundedRect(ctx, PAD, y, INNER, 60, 14);
+      ctx.fillStyle = T.subBg;
+      ctx.fill();
+      ctx.clip();
+      if (pct > 0) {
+        ctx.fillStyle = T.pollFill;
+        ctx.fillRect(PAD, y, Math.round((INNER * pct) / 100), 60);
+      }
+      ctx.restore();
+      drawRoundedRect(ctx, PAD, y, INNER, 60, 14);
+      ctx.strokeStyle = T.border;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.font = `600 26px ${FONT_SANS}`;
+      ctx.fillStyle = T.text;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText(String(opt.label || '').slice(0, 52), PAD + 22, y + 30);
+      if (totalVotes > 0) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = T.muted;
+        ctx.fillText(`${pct}%`, PAD + INNER - 22, y + 30);
+        ctx.textAlign = 'left';
+      }
+      y += 76;
+    }
+    ctx.textBaseline = 'alphabetic';
+    y += 16;
+  }
+
+  // 5. Repost citado
+  if (post.repost && repostBoxH > 0) {
+    ctx.save();
+    drawRoundedRect(ctx, PAD, y, INNER, repostBoxH, 20);
+    ctx.fillStyle = T.subBg;
+    ctx.fill();
+    ctx.strokeStyle = T.border;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    let ry = y + 46;
+    ctx.font = `700 28px ${FONT_SANS}`;
+    ctx.fillStyle = T.text;
+    ctx.textAlign = 'left';
+    ctx.fillText(`🔁 ${post.repost.author || 'Publicação original'}`, PAD + 32, ry);
+    ry += 28;
+    if (repostLines.length) {
+      ctx.font = `400 30px ${FONT_SANS}`;
+      ry += 24;
+      for (const ln of repostLines) {
+        if (ln === '') { ry += 24; continue; }
+        ctx.fillStyle = T.text;
+        ctx.fillText(ln, PAD + 32, ry);
+        ry += 42;
+      }
+      ry += 10;
+    }
+    if (repostPhotoImg && repostPhotoH > 0) {
+      const rx = PAD + 32;
+      const rw = INNER - 64;
+      ctx.save();
+      drawRoundedRect(ctx, rx, ry, rw, repostPhotoH, 16);
+      ctx.clip();
+      const sc = Math.max(rw / repostPhotoImg.naturalWidth, repostPhotoH / repostPhotoImg.naturalHeight);
+      const dw = repostPhotoImg.naturalWidth * sc;
+      const dh = repostPhotoImg.naturalHeight * sc;
+      ctx.drawImage(repostPhotoImg, rx + (rw - dw) / 2, ry + (repostPhotoH - dh) / 2, dw, dh);
+      ctx.restore();
+    }
+    y += repostBoxH + 24;
   }
 
   // Rodapé discreto
@@ -299,30 +551,78 @@ async function renderShareCanvas(post, themeKey = 'light') {
   ctx.lineTo(W - PAD, footY - 38);
   ctx.stroke();
 
-  ctx.font = '500 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.font = `500 24px ${FONT_SANS}`;
   ctx.fillStyle = T.muted;
   ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
   ctx.fillText(post.dateText || 'Publicado na rede Etnias', PAD, footY);
   ctx.textAlign = 'right';
   ctx.fillStyle = T.brand;
-  ctx.font = '700 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.font = `700 24px ${FONT_SANS}`;
   ctx.fillText('https://etnias.site', W - PAD, footY);
 
   return canvas;
+}
+
+function firstPhotoFromPostObj(p) {
+  if (!p) return { url: '', extra: 0 };
+  if (Array.isArray(p.images) && p.images.length) return { url: p.images[0], extra: Math.max(0, p.images.length - 1) };
+  if (p.image) return { url: p.image, extra: 0 };
+  if (Array.isArray(p.photos) && p.photos.length) {
+    const u = typeof p.photos[0] === 'string' ? p.photos[0] : (p.photos[0]?.url || '');
+    return { url: u, extra: Math.max(0, p.photos.length - 1) };
+  }
+  if (p.media?.kind === 'image' && p.media.url) return { url: p.media.url, extra: 0 };
+  return { url: '', extra: 0 };
+}
+
+function directCopyInCard(card) {
+  if (!card) return null;
+  const allCopies = card.querySelectorAll('.post-copy');
+  for (const el of allCopies) {
+    if (!el.closest('.post-repost-card')) return el;
+  }
+  return card.querySelector('.post-text, .post-body p, .preview-body p');
 }
 
 function extractPostFromCard(card) {
   const id = String(card?.id || '').replace(/^post-/, '');
   const statePosts = window.OpyShared?.state?.posts || [];
   const p = statePosts.find(x => x && x.id === id);
+
+  // Sempre lemos também o DOM do card como complemento (ex.: frame de vídeo, bgColor visível, texto em perfil/comunidade)
+  const copyEl = directCopyInCard(card);
+  const domText = (copyEl?.innerText || copyEl?.textContent || '').trim();
+  const domBgColor = copyEl?.dataset?.bgColor || '';
+  const domFeeling = (card?.querySelector(':scope > .post-feeling')?.textContent || '').trim();
+
+  // Mídia direta do card (ignorando mídia dentro do repost)
+  const mediaImgs = [...(card?.querySelectorAll('.post-media img, .post-carousel img, .preview-media img') || [])]
+    .filter(im => !im.closest('.post-repost-card') && im.src);
+  const videoEl = [...(card?.querySelectorAll('video') || [])].find(v => !v.closest('.post-repost-card')) || null;
+  const domPhoto = mediaImgs[0]?.src || videoEl?.poster || captureVideoFrame(videoEl) || '';
+  const domExtraPhotos = Math.max(0, mediaImgs.length - 1);
+
   if (p) {
     const pg = p.page && !p.pageVisitorPost ? p.page : null;
-    const firstPhoto = (Array.isArray(p.photos) && p.photos[0]?.url)
-      || (p.media?.kind === 'image' ? p.media.url : '')
-      || '';
+    const ph = firstPhotoFromPostObj(p);
+    const isVideo = p.media?.kind === 'video' || !!videoEl;
+    const photoUrl = ph.url || (isVideo ? (p.media?.poster || videoEl?.poster || captureVideoFrame(videoEl) || '') : domPhoto);
+    const extraPhotosCount = ph.url ? ph.extra : domExtraPhotos;
     const dateStr = p.createdAt
       ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(p.createdAt))
       : '';
+    const poll = p.poll?.options
+      ? p.poll.options.map((opt, idx) => ({ label: opt, votes: p.poll.counts?.[idx] || 0 }))
+      : null;
+    const repost = p.repostOf ? (() => {
+      const rph = firstPhotoFromPostObj(p.repostOf);
+      return {
+        author: p.repostOf.author || 'Publicação original',
+        text: p.repostOf.text || '',
+        photoUrl: rph.url || ''
+      };
+    })() : null;
     return {
       id: p.id,
       author: pg ? pg.name : (p.author || 'Etnias'),
@@ -330,29 +630,54 @@ function extractPostFromCard(card) {
       handle: pg ? 'Página no Etnias' : (p.authorUsername ? '@' + p.authorUsername : (p.author ? '@' + p.author.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '') : 'etnias.site')),
       avatar: pg ? (pg.avatar || '') : (p.avatar || ''),
       verified: !!p.verified,
-      text: p.text || '',
-      photoUrl: firstPhoto,
+      feeling: p.feeling ? `Sentindo-se ${p.feeling}` : domFeeling,
+      bgColor: p.bgColor || domBgColor,
+      text: p.text || domText,
+      photoUrl,
+      extraPhotosCount,
+      isVideo,
+      poll,
+      repost,
       dateText: dateStr,
       shareUrl: location.origin + (p.audience === 'public' ? '/p/' + encodeURIComponent(p.id) + '/' : '/#post-' + p.id)
     };
   }
-  // Fallback lendo direto do DOM (perfil, comunidades, páginas)
-  const nameEl = card?.querySelector('.author-name-btn');
+
+  // Fallback completo via DOM (funciona em Perfil, Comunidades, Páginas e posts carregados via "Carregar mais")
+  const nameEl = card?.querySelector('.preview-author .author-name-btn');
   const author = (nameEl?.childNodes?.[0]?.textContent || nameEl?.textContent || 'Etnias').trim();
-  const avatar = card?.querySelector('.author-trigger img')?.src || '';
-  const verified = !!card?.querySelector('.verified-badge');
-  const textEl = card?.querySelector('.post-text, .post-body p, .preview-body p');
-  const text = (textEl?.innerText || textEl?.textContent || '').trim();
-  const photoUrl = card?.querySelector('.post-media img, .post-carousel img, .preview-media img')?.src || '';
+  const avatar = card?.querySelector('.preview-author .author-trigger img')?.src || '';
+  const verified = !!card?.querySelector('.preview-author .verified-badge');
   const dateText = card?.querySelector('.preview-author small')?.title || card?.querySelector('.preview-author small')?.textContent || '';
+
+  const pollBtns = [...(card?.querySelectorAll('.post-poll button') || [])];
+  const poll = pollBtns.length ? pollBtns.map(b => {
+    const raw = (b.textContent || '').trim();
+    const m = raw.match(/^(.*?)·\s*(\d+)\s*voto/i);
+    return m ? { label: m[1].trim(), votes: Number(m[2]) || 0 } : { label: raw, votes: 0 };
+  }) : null;
+
+  const repCard = card?.querySelector('.post-repost-card');
+  const repost = repCard ? {
+    author: (repCard.querySelector('.post-repost-head .author-name-btn, .post-repost-head span')?.textContent || '').replace(/^🔁\s*/, '').trim(),
+    text: (repCard.querySelector('.post-copy')?.innerText || repCard.querySelector('.post-copy')?.textContent || '').trim(),
+    photoUrl: repCard.querySelector('.post-media img')?.src || ''
+  } : null;
+
   return {
     id: id || 'etnias',
     author,
     handle: '@' + author.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ''),
     avatar,
     verified,
-    text,
-    photoUrl,
+    feeling: domFeeling,
+    bgColor: domBgColor,
+    text: domText,
+    photoUrl: domPhoto,
+    extraPhotosCount: domExtraPhotos,
+    isVideo: !!videoEl,
+    poll,
+    repost,
     dateText: dateText.trim(),
     shareUrl: location.origin + (id ? '/p/' + encodeURIComponent(id) + '/' : location.pathname)
   };
@@ -472,7 +797,7 @@ async function openShareCardModal(post) {
     document.body.append(a);
     a.click();
     a.remove();
-    window.OpyShared?.toast?.('Imagem salva! Pronta para postar no Instagram ou WhatsApp.');
+    window.OpyShared?.toast?.('Imagem salva! Pronta para postar no Instagram, Facebook ou WhatsApp.');
   };
 
   btnDownload.onclick = downloadNow;
