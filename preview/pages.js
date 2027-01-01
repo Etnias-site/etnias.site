@@ -378,41 +378,74 @@ function feedSection(pg) {
       : `Escrever na página ${pg.name} (como visitante)`;
     form.append(make('h3', title));
     const ta = document.createElement('textarea');
-    ta.rows = 3; ta.maxLength = 5000; ta.required = true;
+    ta.rows = 3; ta.maxLength = 5000;
     ta.placeholder = pg.canPostOfficial ? 'Compartilhe novidades, avisos, links ou eventos com quem acompanha a página…' : 'Compartilhe uma mensagem ou pergunta nesta página…';
     const foot = make('div', undefined, 'pg-composer-foot');
-    let fileInput = null, chosenFile = null, mediaLabel = null;
-    if (pg.canPostOfficial) {
-      fileInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime', hidden: true });
-      mediaLabel = make('span', '', 'pg-file-name');
-      const pick = make('button', 'Anexar foto ou vídeo', 'preview-secondary'); pick.type = 'button';
-      pick.onclick = () => fileInput.click();
-      fileInput.onchange = () => { chosenFile = fileInput.files[0] || null; mediaLabel.textContent = chosenFile ? chosenFile.name : ''; };
-      foot.append(pick, mediaLabel, fileInput);
-    }
-    const pub = make('button', pg.canPostOfficial ? 'Publicar como Página' : 'Publicar na Página', 'opy-primary'); pub.type = 'submit';
-    foot.append(pub);
-    form.append(ta, foot);
+    let chosenFiles = [];
+    const fileInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp,video/*,.mp4,.mov,.m4v,.webm', multiple: true, hidden: true });
+    const mediaPreview = make('div', undefined, 'cm-media-preview'); mediaPreview.hidden = true;
+    const paintMediaPreview = () => {
+      mediaPreview.replaceChildren();
+      if (!chosenFiles.length) { mediaPreview.hidden = true; return; }
+      mediaPreview.hidden = false;
+      chosenFiles.forEach((f, idx) => {
+        const chip = make('span', undefined, 'cm-media-chip');
+        const icon = f.type.startsWith('video/') ? '🎬 ' : '🖼️ ';
+        chip.append(make('span', icon + f.name, 'cm-media-chip-name'));
+        const rm = make('button', '✕', 'cm-media-chip-rm'); rm.type = 'button'; rm.setAttribute('aria-label', 'Remover mídia');
+        rm.onclick = () => { chosenFiles.splice(idx, 1); fileInput.value = ''; paintMediaPreview(); };
+        chip.append(rm);
+        mediaPreview.append(chip);
+      });
+    };
+    const pick = make('button', 'Foto / Vídeo', 'preview-secondary cm-media-btn'); pick.type = 'button';
+    pick.onclick = () => fileInput.click();
+    fileInput.onchange = () => {
+      const picked = Array.from(fileInput.files || []);
+      if (!picked.length) return;
+      const vid = picked.find(f => f.type.startsWith('video/'));
+      chosenFiles = vid ? [vid] : picked.filter(f => f.type.startsWith('image/')).slice(0, 10);
+      paintMediaPreview();
+    };
+    const pub = make('button', pg.canPostOfficial ? 'Publicar como Página' : 'Publicar na Página', 'opy-primary cm-submit-btn'); pub.type = 'submit';
+    const pgStatus = make('p', undefined, 'preview-feedback'); pgStatus.setAttribute('role', 'status');
+    foot.append(pick, fileInput, pub);
+    form.append(ta, mediaPreview, foot, pgStatus);
     form.onsubmit = async e => {
       e.preventDefault();
-      pub.disabled = true;
+      const txt = ta.value.trim();
+      if (!txt && !chosenFiles.length) { pgStatus.textContent = 'Escreva algo ou anexe uma foto ou vídeo.'; return; }
+      pub.disabled = true; pick.disabled = true; pgStatus.textContent = 'Publicando…';
       try {
-        const body = { action: 'publish', text: ta.value.trim(), pageId: pg.id, audience: 'public', ...(pg.canPostVisitor ? { visitorPost: true } : {}) };
-        if (chosenFile) {
-          let fileToSend = chosenFile;
-          if (chosenFile.type.startsWith('video/')) {
-            if (chosenFile.size > 20 * 1024 * 1024) throw Error('Escolha um vídeo de até 20 MB.');
+        const body = { action: 'publish', text: txt, pageId: pg.id, audience: 'public', ...(pg.canPostVisitor ? { visitorPost: true } : {}) };
+        if (chosenFiles.length === 1 && chosenFiles[0].type.startsWith('video/')) {
+          const vf = chosenFiles[0];
+          if (window.OpyUploader?.uploadFile) {
+            const up = await window.OpyUploader.uploadFile(vf, { onProgress: p => { if (p?.label) pgStatus.textContent = p.label; } });
+            body.uploadedMediaId = up.mediaId;
           } else {
-            fileToSend = await S.shrinkPhoto(chosenFile, 1.5 * 1024 * 1024);
+            if (vf.size > 20 * 1024 * 1024) throw Error('Escolha um vídeo de até 20 MB.');
+            const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(Error('Erro ao ler mídia.')); r.readAsDataURL(vf); });
+            body.media = { name: vf.name, data };
           }
-          const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(Error('Erro ao ler mídia.')); r.readAsDataURL(fileToSend); });
-          body.media = { name: fileToSend.name, data };
+        } else if (chosenFiles.length > 1) {
+          const photos = [];
+          for (const f of chosenFiles.slice(0, 10)) {
+            const shrunk = S.shrinkPhoto ? await S.shrinkPhoto(f, 1.5 * 1024 * 1024) : f;
+            const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(Error('Erro ao ler imagem.')); r.readAsDataURL(shrunk); });
+            photos.push({ name: shrunk.name, data });
+          }
+          body.photos = photos;
+        } else if (chosenFiles.length === 1) {
+          const shrunk = S.shrinkPhoto ? await S.shrinkPhoto(chosenFiles[0], 1.5 * 1024 * 1024) : chosenFiles[0];
+          const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(Error('Erro ao ler imagem.')); r.readAsDataURL(shrunk); });
+          body.media = { name: shrunk.name, data };
         }
         await change(body);
         toast('Publicação enviada!');
-        ta.value = ''; chosenFile = null; if (mediaLabel) mediaLabel.textContent = '';
+        ta.value = ''; chosenFiles = []; fileInput.value = ''; paintMediaPreview(); pgStatus.textContent = '';
         await paintPage(pg.id);
-      } catch (er) { showError(er.message); pub.disabled = false; }
+      } catch (er) { pgStatus.textContent = er.message; showError(er.message); pub.disabled = false; pick.disabled = false; }
     };
     wrap.append(form);
   }

@@ -838,24 +838,36 @@ function renderDetail(c, ws) {
   titleWrap.append(h2, make('small', `Criada em ${fmtDate(c.createdAt)} · Responsável: ${c.owner?.name || 'Equipe Etnias'}`));
   titleRow.append(avWrap, titleWrap);
 
-  const actionBar = make('div', undefined, 'community-hero-actions');
-  const jLbl = c.joined ? 'Sair da comunidade' : c.pending ? 'Cancelar solicitação (pendente)' : (isPriv || c.requireJoinApproval) ? 'Solicitar participação' : 'Participar da comunidade';
-  const jBtn = button(jLbl, () => joinOrRequest(c), actionBar);
-  jBtn.id = 'community-detail-join';
-  jBtn.className = c.joined || c.pending ? 'preview-secondary' : 'opy-primary';
-  jBtn.setAttribute('aria-pressed', String(c.joined));
+  const actionBar = make('div', undefined, 'community-hero-actions pf-actions pg-actions');
   if (c.joined && c.chatEnabled !== false) {
-    button('Participar do bate-papo', async () => {
+    const chatBtn = button('Bate-papo', async () => {
       let key = c.chatKey;
       if (!key) {
         const res = await change({ action: 'community_chat', communityId: c.id });
         key = res?.chatKey || ((S.state?.communities || []).find(x => x.id === c.id) || {}).chatKey;
       }
       if (key) location.href = '/chat/?p=' + encodeURIComponent(key);
-    }, actionBar).className = 'opy-primary';
+    }, actionBar);
+    chatBtn.className = 'pf-pill pf-pill-brown';
   }
+  const jLbl = c.joined ? 'Participando' : c.pending ? 'Pendente' : (isPriv || c.requireJoinApproval) ? 'Solicitar' : 'Participar';
+  const jBtn = button(jLbl, () => joinOrRequest(c), actionBar);
+  jBtn.id = 'community-detail-join';
+  jBtn.className = c.joined || c.pending ? 'pf-pill pf-pill-line' : 'pf-pill pf-pill-brown';
+  jBtn.title = c.joined ? 'Clique para sair da comunidade' : jLbl;
+  jBtn.setAttribute('aria-pressed', String(c.joined));
+
+  const morePop = make('details', undefined, 'opy-pop cm-more-pop');
+  const moreSum = make('summary', '···', 'pf-pill pf-pill-line cm-more-btn');
+  moreSum.setAttribute('aria-label', 'Mais opções da comunidade');
+  moreSum.setAttribute('aria-haspopup', 'menu');
+  const moreMenu = make('div', undefined, 'opy-account-menu cm-more-menu');
+  moreMenu.setAttribute('role', 'menu');
+  morePop.append(moreSum, moreMenu);
+  const closeMore = () => { morePop.open = false; };
   if ((c.joined && c.allowMemberInvites && !isPriv) || canDo(c, 'members_invite')) {
-    button('Convidar pessoa', () => {
+    const invBtn = button('Convidar pessoa', () => {
+      closeMore();
       openDialog('Convidar para ' + c.name, 'Enviar convite', body => {
         const lbl = make('label', 'Procure a pessoa pelo nome ou usuário');
         const q = make('input'); q.type = 'search'; q.autocomplete = 'off'; q.placeholder = 'Nome, @usuário ou povo'; lbl.append(q);
@@ -882,7 +894,8 @@ function renderDetail(c, ws) {
         const k = form.elements.memberKey?.value; if (!k) { showError('Escolha uma pessoa na lista.'); return; }
         return change({ action: 'community_invite', communityId: c.id, memberKey: k });
       });
-    }, actionBar);
+    }, moreMenu);
+    invBtn.setAttribute('role', 'menuitem');
   }
   const openCommShare = () => {
     document.querySelectorAll('dialog.pf-share-dialog').forEach(d => { try { d.close(); } catch {} d.remove(); });
@@ -974,19 +987,28 @@ function renderDetail(c, ws) {
     document.body.append(dlg);
     dlg.showModal();
   };
-  const shBtn = button('QR / Link', openCommShare, actionBar);
-  shBtn.className = 'preview-secondary';
+  const shBtn = button('QR / Link', () => { closeMore(); openCommShare(); }, moreMenu);
+  shBtn.setAttribute('role', 'menuitem');
   shBtn.title = 'Compartilhar comunidade por QR Code ou link';
 
+  if (c.joined) {
+    const lvBtn = button('Sair da comunidade', () => { closeMore(); joinOrRequest(c); }, moreMenu);
+    lvBtn.setAttribute('role', 'menuitem');
+  }
   const repBtn = button('Denunciar', () => {
+    closeMore();
     openDialog('Denunciar comunidade ' + c.name, 'Registrar denúncia', body => {
       const l = make('label', 'Descreva o motivo para a moderação');
       const ta = make('textarea'); ta.name = 'reason'; ta.required = true; ta.minLength = 5; ta.maxLength = 500; ta.rows = 3;
       l.append(ta); body.append(l);
     }, form => change({ action: 'community_report', communityId: c.id, reason: form.elements.reason.value }));
-  }, actionBar); repBtn.className = 'post-delete';
+  }, moreMenu);
+  repBtn.setAttribute('role', 'menuitem');
+  repBtn.className = 'cm-more-danger';
+  actionBar.append(morePop);
 
-  headBody.append(titleRow, circularIndicators(c), make('p', c.bio || c.description, 'community-hero-desc'), actionBar);
+  titleWrap.append(actionBar);
+  headBody.append(titleRow, make('p', c.bio || c.description, 'community-hero-desc'), circularIndicators(c));
   hero.append(cover, headBody);
   detail.append(hero);
 
@@ -1020,31 +1042,86 @@ function renderDetail(c, ws) {
     } else if (c.joined) {
       const cf = make('form', undefined, 'preview-composer community-inline-composer'); cf.id = 'community-post-form';
       const lb = make('label', `Publicar em ${c.name}`, 'community-compose-label'); lb.htmlFor = 'community-post-text';
-      const ta = make('textarea'); ta.id = 'community-post-text'; ta.required = true; ta.maxLength = 5000; ta.rows = 3;
+      const ta = make('textarea'); ta.id = 'community-post-text'; ta.maxLength = 5000; ta.rows = 3;
       ta.placeholder = `Compartilhe com os participantes de ${c.name}…`;
-      const row = make('div', undefined, 'preview-publish-row');
+      const mediaInp = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp,video/*,.mp4,.mov,.m4v,.webm', multiple: true, hidden: true });
+      let chosenFiles = [];
+      const mediaPreview = make('div', undefined, 'cm-media-preview'); mediaPreview.hidden = true;
+      const paintMediaPreview = () => {
+        mediaPreview.replaceChildren();
+        if (!chosenFiles.length) { mediaPreview.hidden = true; return; }
+        mediaPreview.hidden = false;
+        chosenFiles.forEach((f, idx) => {
+          const chip = make('span', undefined, 'cm-media-chip');
+          const icon = f.type.startsWith('video/') ? '🎬 ' : '🖼️ ';
+          chip.append(make('span', icon + f.name, 'cm-media-chip-name'));
+          const rm = make('button', '✕', 'cm-media-chip-rm'); rm.type = 'button'; rm.setAttribute('aria-label', 'Remover mídia');
+          rm.onclick = () => { chosenFiles.splice(idx, 1); mediaInp.value = ''; paintMediaPreview(); };
+          chip.append(rm);
+          mediaPreview.append(chip);
+        });
+      };
+      mediaInp.onchange = () => {
+        const picked = Array.from(mediaInp.files || []);
+        if (!picked.length) return;
+        const vid = picked.find(f => f.type.startsWith('video/'));
+        chosenFiles = vid ? [vid] : picked.filter(f => f.type.startsWith('image/')).slice(0, 10);
+        paintMediaPreview();
+      };
+      const row = make('div', undefined, 'preview-publish-row cm-composer-foot');
+      const mediaBtn = make('button', 'Foto / Vídeo', 'preview-secondary cm-media-btn'); mediaBtn.type = 'button';
+      mediaBtn.onclick = () => mediaInp.click();
       let visSel = null;
+      const leftGrp = make('div', undefined, 'cm-composer-left');
+      leftGrp.append(mediaBtn);
       if (isPriv) {
-        row.append(make('small', 'Comunidade privada: visível apenas aos participantes aprovados.'));
+        leftGrp.append(make('small', 'Comunidade privada'));
       } else {
-        const vl = make('label', 'Visibilidade: ');
-        visSel = make('select');
-        visSel.append(new Option('Pública (vai ao feed geral)', 'public'), new Option('Privada (só membros desta comunidade)', 'private'));
+        visSel = make('select', undefined, 'cm-vis-select');
+        visSel.setAttribute('aria-label', 'Visibilidade da publicação');
+        visSel.append(new Option('Pública', 'public'), new Option('Só membros', 'private'));
         visSel.value = c.defaultPostVisibility || 'public';
-        vl.append(visSel);
-        row.append(vl);
+        leftGrp.append(visSel);
       }
-      const sub = make('button', c.requirePostApproval && !canDo(c, 'posts_approve') ? 'Enviar para aprovação' : 'Publicar na comunidade', 'opy-primary'); sub.type = 'submit';
-      row.append(sub);
+      const sub = make('button', c.requirePostApproval && !canDo(c, 'posts_approve') ? 'Enviar para aprovação' : 'Publicar', 'opy-primary cm-submit-btn'); sub.type = 'submit';
+      row.append(leftGrp, sub);
       const cStatus = make('p', undefined, 'preview-feedback'); cStatus.setAttribute('role', 'status');
-      cf.append(lb, ta, row, cStatus);
+      cf.append(lb, ta, mediaInp, mediaPreview, row, cStatus);
       cf.onsubmit = async e => {
-        e.preventDefault(); sub.disabled = true; cStatus.textContent = 'Publicando…';
+        e.preventDefault();
+        const txt = ta.value.trim();
+        if (!txt && !chosenFiles.length) { cStatus.textContent = 'Escreva algo ou anexe uma foto ou vídeo.'; return; }
+        sub.disabled = true; mediaBtn.disabled = true; cStatus.textContent = 'Publicando…';
         try {
-          await change({ action: 'publish', text: ta.value, audience: 'public', communityId: c.id, ...(visSel ? { communityPostVisibility: visSel.value } : {}) });
-          ta.value = ''; feedCache.id = ''; cStatus.textContent = c.requirePostApproval && !canDo(c, 'posts_approve') ? 'Publicação enviada para aprovação da moderação.' : 'Publicação compartilhada!';
+          const payload = { action: 'publish', text: txt, audience: 'public', communityId: c.id, ...(visSel ? { communityPostVisibility: visSel.value } : {}) };
+          if (chosenFiles.length === 1 && chosenFiles[0].type.startsWith('video/')) {
+            const vf = chosenFiles[0];
+            if (window.OpyUploader?.uploadFile) {
+              const up = await window.OpyUploader.uploadFile(vf, { onProgress: p => { if (p?.label) cStatus.textContent = p.label; } });
+              payload.uploadedMediaId = up.mediaId;
+            } else {
+              if (vf.size > 20 * 1024 * 1024) throw Error('Escolha um vídeo de até 20 MB.');
+              const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(Error('Erro ao ler vídeo.')); r.readAsDataURL(vf); });
+              payload.media = { name: vf.name, data };
+            }
+          } else if (chosenFiles.length > 1) {
+            const photos = [];
+            for (const f of chosenFiles.slice(0, 10)) {
+              const shrunk = S.shrinkPhoto ? await S.shrinkPhoto(f, 1.5 * 1024 * 1024) : f;
+              const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(Error('Erro ao ler imagem.')); r.readAsDataURL(shrunk); });
+              photos.push({ name: shrunk.name, data });
+            }
+            payload.photos = photos;
+          } else if (chosenFiles.length === 1) {
+            const shrunk = S.shrinkPhoto ? await S.shrinkPhoto(chosenFiles[0], 1.5 * 1024 * 1024) : chosenFiles[0];
+            const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(Error('Erro ao ler imagem.')); r.readAsDataURL(shrunk); });
+            payload.media = { name: shrunk.name, data };
+          }
+          await change(payload);
+          ta.value = ''; chosenFiles = []; mediaInp.value = ''; paintMediaPreview();
+          feedCache.id = ''; cStatus.textContent = c.requirePostApproval && !canDo(c, 'posts_approve') ? 'Publicação enviada para aprovação da moderação.' : 'Publicação compartilhada!';
           render();
-        } catch (err) { cStatus.textContent = err.message; } finally { sub.disabled = false; }
+        } catch (err) { cStatus.textContent = err.message; } finally { sub.disabled = false; mediaBtn.disabled = false; }
       };
       if (keepDraft && keepDraft.id === c.id) { ta.value = keepDraft.value; if (keepDraft.focus) queueMicrotask(() => ta.focus({ preventScroll: true })); }
       panel.append(cf);
