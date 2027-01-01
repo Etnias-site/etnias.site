@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { iceServers } from './calls.mjs';
 import { canPostInCommunity } from './communities.mjs';
@@ -14,6 +14,15 @@ export const liveActions = ['live_start', 'live_stop', 'live_watch', 'live_chat'
   'live_invite', 'live_invite_cancel', 'live_invite_respond', 'live_request', 'live_request_respond', 'live_guest_leave', 'live_guest_remove', 'live_guest_media', 'live_signal'];
 const MAX_LIVE_MS = 6 * 60 * 60 * 1000;
 const RECORDING_WAIT_MS = 2 * 60 * 1000;
+const LIVE_RETENTION_MS = 10 * 60 * 1000;
+const LIVE_TEST_RETENTION_MS = 3 * 60 * 1000;
+export const LIVE_PURPOSES = Object.freeze({
+  teste: 'Teste',
+  conversa: 'Conversa',
+  cultura: 'Cultura / Território',
+  aviso: 'Aviso / Evento',
+  outro: 'Outro'
+});
 const WATCH_WINDOW_MS = 30 * 1000;
 const INVITE_TTL_MS = 2 * 60 * 1000;
 const CHAT_CAP = 400;
@@ -37,13 +46,29 @@ function candidate(value) {
   return { candidate: value.candidate, sdpMid: typeof value.sdpMid === 'string' ? value.sdpMid.slice(0, 20) : null, sdpMLineIndex: Number.isInteger(value.sdpMLineIndex) ? value.sdpMLineIndex : null };
 }
 
-// Encerra lives cujo aparelho sumiu sem avisar e convites vencidos. Roda em toda escrita.
+const retentionMsOf = p => (p?.live?.purpose === 'teste' ? LIVE_TEST_RETENTION_MS : LIVE_RETENTION_MS);
+
+// Encerra lives cujo aparelho sumiu sem avisar, convites vencidos e remove lives encerradas após poucos minutos (não ficam salvas).
 export function settleLives(state, now = Date.now()) {
+  const expiredIds = [];
   for (const p of state.posts || []) {
     if (!active(p)) continue;
     if (now - p.live.startedAt > MAX_LIVE_MS) { end(p, now); continue; }
     for (const [id, inv] of Object.entries(p.live.invites || {})) if (inv.status === 'pending' && inv.expiresAt && inv.expiresAt < now) p.live.invites[id] = { ...inv, status: 'expired' };
   }
+  if (Array.isArray(state.posts) && state.posts.length) {
+    state.posts = state.posts.filter(p => {
+      if (p.live?.endedAt && now - p.live.endedAt >= retentionMsOf(p)) {
+        expiredIds.push(p.id);
+        return false;
+      }
+      return true;
+    });
+  }
+  if (expiredIds.length) {
+    state.expiredLiveRecordings = [...new Set([...(state.expiredLiveRecordings || []), ...expiredIds])].slice(-200);
+  }
+  return { expiredIds };
 }
 
 // Quem pode ver a live segue a mesma regra da publicação (público, amigos, só eu, comunidade privada, bloqueio).
@@ -72,11 +97,17 @@ export function liveAction(state, me, body, env = process.env, now = Date.now())
       if ((state.posts || []).some(p => p.authorId === me.id && active(p))) fail(409, 'Você já está ao vivo. Encerre a live atual antes de começar outra.');
       if (body.text !== undefined && (typeof body.text !== 'string' || body.text.length > 300)) fail(400, 'A descrição da live tem no máximo 300 caracteres.');
       const format = body.format === 'landscape' ? 'landscape' : 'portrait';
+      const rawPurpose = typeof body.purpose === 'string' ? body.purpose.trim().toLowerCase() : '';
+      const purpose = Object.hasOwn(LIVE_PURPOSES, rawPurpose) ? rawPurpose : '';
       let community = null;
       if (typeof body.communityId === 'string' && body.communityId.trim()) community = canPostInCommunity(state, me, body.communityId.trim());
-      const description = (body.text || '').trim();
+      const rawDesc = (body.text || '').trim();
+      const purposeLabel = purpose ? LIVE_PURPOSES[purpose] : '';
+      const description = purposeLabel
+        ? (rawDesc ? (rawDesc.startsWith('[') ? rawDesc : `[${purposeLabel}] ${rawDesc}`).slice(0, 300) : `[${purposeLabel}]`)
+        : rawDesc;
       const post = { id: randomUUID(), authorId: me.id, author: me.name, text: description, origin: 'preview', createdAt: now, audience: 'public', communityId: community?.id || '', communityName: community?.name || '', feeling: '', location: '', reactions: {}, comments: [], saves: [], shares: 0,
-        live: { key: randomBytes(24).toString('hex'), startedAt: now, format, chat: [], pinnedId: '', slowSeconds: 0, muted: [], requestsOpen: true, watchers: {}, quick: [], invites: {}, guest: null } };
+        live: { key: randomBytes(24).toString('hex'), startedAt: now, format, ...(purpose ? { purpose } : {}), chat: [], pinnedId: '', slowSeconds: 0, muted: [], requestsOpen: true, watchers: {}, quick: [], invites: {}, guest: null } };
       state.posts.unshift(post);
       return { postId: post.id, key: post.live.key, notify: followersOf(state, me.id), push: { title: `🔴 ${me.name} está ao vivo no Etnias`, body: description || 'Entre para acompanhar!', href: `/#post-${post.id}`, tag: `live-${post.id}` } };
     }
@@ -289,8 +320,10 @@ export async function attachRecordings(store, env = process.env, now = Date.now(
   const dir = env.OPY_LIVE_RECORDINGS_DIR;
   if (!dir) return;
   const { data } = await store.readState();
-  const pending = (data.posts || []).filter(p => p.live?.endedAt && !p.live.recording);
-  if (!pending.length) return;
+  const expiredNow = (data.posts || []).filter(p => p.live?.endedAt && now - p.live.endedAt >= retentionMsOf(p)).map(p => p.id);
+  const queuedRemove = [...new Set([...(data.expiredLiveRecordings || []), ...expiredNow])].filter(id => isUuid(id));
+  const expiredSet = new Set(expiredNow);
+  const pending = (data.posts || []).filter(p => p.live?.endedAt && !p.live.recording && !expiredSet.has(p.id));
   const found = new Map();
   for (const p of pending) {
     // Cada queda de rede de quem transmite abre um arquivo novo: guarda todos, em ordem, e o player toca um depois do outro.
@@ -302,14 +335,23 @@ export async function attachRecordings(store, env = process.env, now = Date.now(
     } catch {}
   }
   const giveUp = new Set(pending.filter(p => !found.has(p.id) && now - p.live.endedAt > RECORDING_WAIT_MS).map(p => p.id));
-  if (!found.size && !giveUp.size) return;
-  await store.transact(state => {
-    for (const p of state.posts || []) {
-      if (!p.live) continue;
-      if (found.has(p.id)) { const urls = found.get(p.id).map(f => `/live/recordings/${p.id}/${f}`); p.media = { url: urls[0], kind: 'video', name: 'live.mp4', ...(urls.length > 1 ? { parts: urls } : {}) }; p.live.recording = 'ok'; }
-      else if (giveUp.has(p.id)) p.live.recording = 'none';
+  if (found.size || giveUp.size || queuedRemove.length) {
+    await store.transact(state => {
+      if (queuedRemove.length) {
+        const rmSet = new Set(queuedRemove);
+        state.posts = (state.posts || []).filter(p => !(p.live?.endedAt && rmSet.has(p.id)));
+        state.expiredLiveRecordings = (state.expiredLiveRecordings || []).filter(id => !rmSet.has(id));
+      }
+      for (const p of state.posts || []) {
+        if (!p.live) continue;
+        if (found.has(p.id)) { const urls = found.get(p.id).map(f => `/live/recordings/${p.id}/${f}`); p.media = { url: urls[0], kind: 'video', name: 'live.mp4', ...(urls.length > 1 ? { parts: urls } : {}) }; p.live.recording = 'ok'; }
+        else if (giveUp.has(p.id)) p.live.recording = 'none';
+      }
+    });
+    for (const id of queuedRemove) {
+      await rm(join(dir, id), { recursive: true, force: true }).catch(() => {});
     }
-  });
+  }
 }
 
 // Arquivo de gravação de uma publicação visível: só o caminho gravado na própria publicação é servido (sem travessia de pastas).
