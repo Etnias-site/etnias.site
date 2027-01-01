@@ -315,7 +315,7 @@ window.OpyBoostDialog=async function(post,{apiGet,change,toast,showError}){
   const head=mk('div',undefined,'pf-gate-head');
   head.append(mk('strong',`Complete seu perfil (${pct}% de ${info.minPercent||80}%)`),mk('span',`Faltam ${Math.max(0,(info.minPercent||80)-pct)}%`,'pf-gate-pct'));
   const bar=mk('div',undefined,'pf-gate-bar');const fill=mk('span');fill.style.width=pct+'%';bar.append(fill);
-  const desc=mk('p','Para fazer postagens, criar páginas ou blogs, impulsionar publicações e adquirir planos, preencha pelo menos 80% do seu perfil (com foto e apresentação).','pf-gate-desc');
+  const desc=mk('p','Para fazer postagens, comentar, criar páginas ou blogs, impulsionar publicações e adquirir planos, preencha pelo menos 80% do seu perfil (com foto e apresentação).','pf-gate-desc');
   const miss=mk('p','Falta preencher: '+(info.missing||[]).join(' · '),'pf-gate-missing');
   box.append(head,bar,desc,miss);
   if(!onAccount){
@@ -333,7 +333,7 @@ window.OpyBoostDialog=async function(post,{apiGet,change,toast,showError}){
   const min=Number(info?.minPercent||80);
   dlg.append(mk('h2','Complete seu perfil para continuar'));
   const bar=mk('div',undefined,'pf-gate-bar');const fill=mk('span');fill.style.width=pct+'%';bar.append(fill);
-  dlg.append(mk('p',`Seu perfil está em ${pct}% (mínimo ${min}%).`,'pf-gate-missing'),bar,mk('p',msg||'Preencha pelo menos 80% do seu perfil (com foto e apresentação) para liberar postagens, páginas, blogs, impulsionamentos e planos.','set-desc'));
+  dlg.append(mk('p',`Seu perfil está em ${pct}% (mínimo ${min}%).`,'pf-gate-missing'),bar,mk('p',msg||'Preencha pelo menos 80% do seu perfil (com foto e apresentação) para liberar postagens, comentários, páginas, blogs, impulsionamentos e planos.','set-desc'));
   if(Array.isArray(info?.missing)&&info.missing.length){
    dlg.append(mk('p','Falta preencher: '+info.missing.join(' · '),'pf-gate-missing'));
   }
