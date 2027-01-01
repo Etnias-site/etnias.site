@@ -2723,7 +2723,13 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify({ ...snapshot(data, activeMe), ok: true, ...conexaoResult }));
     }
     if (marketStoreResult && marketStoreActions.includes(body.action)) return res.end(JSON.stringify({ ...snapshot(data, activeMe), ok: true, ...marketStoreResult }));
-    if (planActions.includes(body.action) || boostActions.includes(body.action)) { const acc = data.accounts.find(a => a.id === activeMe.id); return res.end(JSON.stringify({ ...snapshot(data, activeMe), ...(planResult?.payment ? { payment: planResult.payment } : {}), plans: { ...plansView(data, acc), finance: financeView(data, activeMe) } })); }
+    if (planActions.includes(body.action) || boostActions.includes(body.action)) {
+      const acc = data.accounts.find(a => a.id === activeMe.id);
+      const touchedId = boostResult?.postId || (typeof body.postId === 'string' ? body.postId : '');
+      const touchedPost = touchedId ? data.posts.find(p => p.id === touchedId) : null;
+      const touched = touchedPost && visible(touchedPost, activeMe, data) ? projectPost(touchedPost, activeMe, data, feedContext(data, activeMe)) : null;
+      return res.end(JSON.stringify({ ...snapshot(data, activeMe), ...(touched ? { touched } : {}), ...(planResult?.payment ? { payment: planResult.payment } : {}), plans: { ...plansView(data, acc), finance: financeView(data, activeMe) } }));
+    }
     if (accountActions.includes(body.action)) return res.end(JSON.stringify({ ...snapshot(data, activeMe), ...(accountResult?.totp ? { totp: accountResult.totp } : {}), account: accountView(data, data.accounts.find(a => a.id === activeMe.id), activeSessionId) }));
     if (i18nActions.includes(body.action) && body.action !== 'set_locale') return res.end(JSON.stringify(i18nView(data, data.accounts.find(a => a.id === activeMe.id))));
     if (paymentResult && paymentUserActions.includes(body.action)) return res.end(JSON.stringify({ ok: true, ...paymentResult, myPayments: userFinancialHistory({ baseDir: localDataDir(), state: data, userId: activeMe.id }) }));
