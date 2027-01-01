@@ -747,6 +747,71 @@ all('[data-cr-mode]', dlg).forEach(b => b.addEventListener('click', () => {
 }));
 
 // ---------- live ----------
+const hostToggleBtn = el('creator-host-toggle');
+function setHostCollapsed(collapsed) {
+  dlg.classList.toggle('is-host-collapsed', !!collapsed);
+  if (hostToggleBtn) {
+    hostToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+    hostToggleBtn.setAttribute('aria-label', collapsed ? 'Mostrar controles da live' : 'Recolher controles da live');
+    hostToggleBtn.title = collapsed ? 'Mostrar controles' : 'Recolher controles';
+    hostToggleBtn.textContent = collapsed ? '‹' : '›';
+  }
+}
+if (hostToggleBtn) hostToggleBtn.addEventListener('click', () => setHostCollapsed(!dlg.classList.contains('is-host-collapsed')));
+
+async function shareCurrentLive() {
+  const s = S.liveSession;
+  if (!s?.postId) return;
+  const shareUrl = location.origin + '/p/' + encodeURIComponent(s.postId) + '/';
+  const liveTitle = (title.value || '').trim() || 'Transmissão ao vivo no Etnias';
+  const shareText = `🔴 Ao vivo no Etnias: ${liveTitle}`;
+  if (navigator.share) {
+    try {
+      const canvas = el('live-canvas');
+      if (canvas && canvas.width > 0 && navigator.canShare) {
+        const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.85));
+        if (blob) {
+          const snap = new File([blob], 'live-etnias.jpg', { type: 'image/jpeg' });
+          if (navigator.canShare({ files: [snap] })) {
+            await navigator.share({ title: liveTitle, text: `${shareText}\n${shareUrl}`, url: shareUrl, files: [snap] });
+            return;
+          }
+        }
+      }
+      await navigator.share({ title: liveTitle, text: shareText, url: shareUrl });
+      return;
+    } catch (e) {
+      if (e?.name === 'AbortError') return;
+    }
+  }
+  try { await navigator.clipboard.writeText(shareUrl); toast('Link da live copiado ✓'); }
+  catch { prompt('Link da live:', shareUrl); }
+}
+
+function ensureHostExtras() {
+  const tools = el('creator-host-tools');
+  if (tools && !el('creator-live-share')) {
+    const shareBtn = make('button', 'Compartilhar', 'cr-host-share');
+    shareBtn.type = 'button';
+    shareBtn.id = 'creator-live-share';
+    shareBtn.addEventListener('click', shareCurrentLive);
+    tools.prepend(shareBtn);
+  }
+  const panel = el('creator-host-panel');
+  if (panel && !el('creator-host-opts-btn')) {
+    const optsBtn = make('button', 'Opções', 'cr-host-opts-btn');
+    optsBtn.type = 'button';
+    optsBtn.id = 'creator-host-opts-btn';
+    optsBtn.setAttribute('aria-expanded', 'false');
+    optsBtn.addEventListener('click', () => {
+      const open = panel.classList.toggle('is-tools-open');
+      optsBtn.setAttribute('aria-expanded', String(open));
+      optsBtn.textContent = open ? 'Ocultar opções' : 'Opções';
+    });
+    panel.prepend(optsBtn);
+  }
+}
+
 function liveParts() {
   const tools = el('creator-host-tools'), panel = el('creator-host-panel');
   return [['live-stage', dlg.querySelector('.cr-live-slot')], ['live-flip', tools], ['live-mic', tools], ['live-cam', tools], ['live-add', tools], ['live-stop', tools], ['live-host-panel', panel], ['live-status', panel]];
@@ -782,10 +847,13 @@ el('creator-format').addEventListener('click', () => { if (isLive()) return; L()
 async function startLive() {
   shutter.disabled = true; msg.textContent = 'Conectando à live…'; msg.hidden = false; say('Conectando…');
   try {
-    await L().goLive({ title: title.value, communityId: el('creator-audience').value });
+    await L().goLive({ title: (title.value || '').trim(), communityId: el('creator-audience').value });
     msg.hidden = true;
+    ensureHostExtras();
+    setHostCollapsed(false);
+    el('creator-host-panel')?.classList.remove('is-tools-open');
     setStep('live'); say('Você está ao vivo.');
-    const watch = setInterval(() => { if (!isLive()) { clearInterval(watch); if (dlg.open && step === 'live') { closeCreator(true); toast('Live encerrada. A gravação fica na sua publicação.'); } } }, 1000);
+    const watch = setInterval(() => { if (!isLive()) { clearInterval(watch); if (dlg.open && step === 'live') { closeCreator(true); toast('Live encerrada. Ela será removida automaticamente em poucos minutos.'); } } }, 1000);
   } catch (e) { msg.textContent = e.message; msg.hidden = false; say(''); showError(e.message); }
   finally { shutter.disabled = !S.state?.liveEnabled; }
 }
@@ -815,6 +883,7 @@ dlg.addEventListener('close', () => {
   delete review.dataset.orient;
   review.replaceChildren();
   title.value = '';
+  setHostCollapsed(false);
 });
 function open(next = 'story') {
   if (isLive()) next = 'live';

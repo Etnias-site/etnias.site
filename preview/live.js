@@ -126,15 +126,15 @@ async function goLive(opts={}){
  const step=t=>{status.textContent=t;if(cmsg&&!cmsg.hidden)cmsg.textContent=t;};
  if(!S.cameraStream?.active){liveUi('idle');throw Error('A câmera foi fechada. Toque em "Abrir câmera" de novo.');}
  step('Conectando (1/3): abrindo transmissão…');
- // Título e destino vêm da tela Criar (opts) ou, no estúdio clássico, do texto e do destino do compositor.
- await change({action:'live_start',text:String(opts.title??$('#preview-text').value).trim().slice(0,300),format:liveFormat,communityId:opts.communityId??($('#preview-community-target')?.value||'')});
+ // Título, motivo e destino vêm da tela Criar (opts) ou, no estúdio clássico, do texto e do destino do compositor.
+ await change({action:'live_start',text:String(opts.title??$('#preview-text').value).trim().slice(0,300),purpose:String(opts.purpose||'').trim(),format:liveFormat,communityId:opts.communityId??($('#preview-community-target')?.value||'')});
  const {postId,key}=S.state.live||{};
  if(!postId||!key)throw Error('O servidor não retornou os dados da transmissão.');
  S.liveSession={postId,key,format:liveFormat,pc:null,location:'',since:0,guestPc:null,guestCandidates:0,timers:[],attempts:0,chat:new Map()};
  try{step('Conectando (2/3): preparando vídeo…');const stream=startComposite(liveFormat);step('Conectando (3/3): enviando vídeo…');const out=await publishWhip(postId,key,stream);S.liveSession.pc=out.pc;S.liveSession.location=out.location;}
  catch(error){S.liveSession=null;stopComposite();await change({action:'delete',postId}).catch(()=>{});throw error;}
  watchPublisher();
- liveUi('live');status.textContent='Você está ao vivo. Quem segue você foi avisado.';
+ liveUi('live');status.textContent='Você está ao vivo. Quem segue você foi avisado. A live não fica salva após encerrar.';
  S.liveSession.startedAt=Date.now();
  S.liveSession.timers.push(setInterval(hostTick,LIVE_POLL_MS),setInterval(()=>{if(S.liveSession)$('#live-elapsed').textContent=fmtElapsed(Date.now()-S.liveSession.startedAt);},1000));
  hostTick();
@@ -156,9 +156,9 @@ async function endLive(){
  s.timers.forEach(clearInterval);try{s.guestPc?.close();}catch{}
  try{if(s.location)await fetch(s.location,{method:'DELETE',credentials:'same-origin'});}catch{}
  s.pc?.close();S.liveSession=null;stopComposite();stopCamera();liveUi('idle');
- const status=$('#live-status');status.textContent='Encerrando e guardando a gravação…';$('#live-host-chat').replaceChildren();$('#live-requests').replaceChildren();
+ const status=$('#live-status');status.textContent='Encerrando a transmissão…';$('#live-host-chat').replaceChildren();$('#live-requests').replaceChildren();
  for(let attempt=0;attempt<3;attempt++){
-  try{await change({action:'live_stop',postId:s.postId});status.textContent='Live encerrada. A gravação ficou na sua publicação.';return;}
+  try{await change({action:'live_stop',postId:s.postId});status.textContent='Live encerrada. Ela será removida automaticamente em poucos minutos.';return;}
   catch(error){status.textContent=error.message+(attempt<2?' Tentando encerrar de novo…':' Abra a publicação no feed e exclua-a se continuar "ao vivo".');await new Promise(r=>setTimeout(r,3000));}
  }
 }
