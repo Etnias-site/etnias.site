@@ -79,7 +79,7 @@ export function settleBoosts(state, now = Date.now()) {
   }
 }
 
-const eligiblePost = (post, me) => post && post.authorId === me.id && post.audience === 'public' && !post.communityId && !post.live;
+const eligiblePost = (post, me) => post && post.authorId === me.id && (!post.audience || post.audience === 'public') && !post.communityId && !post.live;
 
 function viewerStatsOf(b, viewerId) {
   const raw = b.views?.[viewerId];
@@ -126,7 +126,7 @@ export function boostAction(state, me, account, body, env = process.env, now = D
           views: {},
           impressions: 0
         });
-        return {};
+        return { postId: post.id };
       }
       if (body.mode === 'sementes') {
         const cfg = effectiveGamification(state);
@@ -165,7 +165,7 @@ export function boostAction(state, me, account, body, env = process.env, now = D
           views: {},
           impressions: 0
         });
-        return { saldoSementes: rec.saldo };
+        return { postId: post.id, saldoSementes: rec.saldo };
       }
       if (body.mode === 'plano') {
         const plan = planOf(account, now);
@@ -173,7 +173,7 @@ export function boostAction(state, me, account, body, env = process.env, now = D
         if (!plan.ativo || !plan.impulsosPublicacoes) fail(403, 'Seu plano não inclui impulsionamento de publicações.');
         if (used >= plan.impulsosPublicacoes) fail(409, `Você já usa os ${plan.impulsosPublicacoes} impulsionamentos do seu plano. Encerre um para impulsionar outra publicação.`);
         state.boosts.push({ id: randomUUID(), postId: post.id, userId: me.id, kind: 'plano', origem: 'Plano', planId: plan.id, status: 'ativo', createdAt: now, startAt: now, views: {}, impressions: 0 });
-        return {};
+        return { postId: post.id };
       }
       if (body.mode !== 'campanha') fail(400, 'Escolha como impulsionar (Cocar, Sementes, Plano ou Campanha).');
       const days = Number(body.days);
@@ -182,15 +182,15 @@ export function boostAction(state, me, account, body, env = process.env, now = D
       if (!Number.isFinite(budget) || budget < 100 || budget > 1000000) fail(400, 'Informe um orçamento entre 1 e 10.000.');
       if (state.boosts.filter(b => b.userId === me.id && b.status === 'aguardando_pagamento').length >= 5) fail(409, 'Você já tem 5 campanhas aguardando pagamento.');
       state.boosts.push({ id: randomUUID(), postId: post.id, userId: me.id, kind: 'campanha', origem: 'Campanha', status: 'aguardando_pagamento', budgetCents: budget, currency: CURRENCY(env), days, createdAt: now, test: testPayments(env), views: {}, impressions: 0 });
-      return {};
+      return { postId: post.id };
     }
     case 'boost_cancel': {
       const b = state.boosts.find(x => x.id === body.boostId && x.userId === me.id);
       if (!b) fail(404, 'Impulsionamento não encontrado.');
-      if (b.status === 'aguardando_pagamento') { b.status = 'cancelado'; b.endedAt = now; return {}; }
+      if (b.status === 'aguardando_pagamento') { b.status = 'cancelado'; b.endedAt = now; return { postId: b.postId }; }
       if (b.status === 'ativo' && (b.kind === 'plano' || b.kind === 'cocar' || b.kind === 'sementes')) {
         b.status = 'encerrado'; b.endedAt = now; b.endReason = 'Encerrado por você';
-        return {};
+        return { postId: b.postId };
       }
       if (b.status === 'ativo') fail(409, 'Campanhas pagas seguem até o fim da duração. Fale com a equipe para interromper.');
       fail(409, 'Este impulsionamento já terminou.');

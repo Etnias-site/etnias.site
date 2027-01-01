@@ -234,9 +234,12 @@ window.OpyBoostDialog=async function(post,{apiGet,change,toast,showError}){
   dlg.append(mk('p','Esta publicação já está impulsionada ('+(running.origem||running.kind)+'). Acompanhe ou encerre no histórico.','set-desc'),footRow());
   dlg.addEventListener('close',()=>dlg.remove());document.body.append(dlg);dlg.showModal();return;
  }
- const go=async (body,okMsg)=>{
+ const errBox=mk('p','','preview-feedback');errBox.setAttribute('role','alert');errBox.hidden=true;
+ const go=async (body,okMsg,btn)=>{
+  if(btn)btn.disabled=true;
+  errBox.hidden=true;errBox.textContent='';
   try{await change({...body,postId:post.id});dlg.close();toast(okMsg);}
-  catch(e){showError(e.message);}
+  catch(e){errBox.textContent=e.message||'Não foi possível impulsionar agora.';errBox.hidden=false;showError(e.message);if(btn)btn.disabled=false;}
  };
 
  // 1. Benefício Cocar (1/semana, 4/mês, R$ 15,00/mês, duração 32 horas, não acumulativo)
@@ -252,7 +255,7 @@ window.OpyBoostDialog=async function(post,{apiGet,change,toast,showError}){
  if(cota.elegivel){
   cocarBox.append(mk('p',`Disponível nesta semana: ${cota.disponivelSemana}/${cota.limiteSemana} · Neste mês: ${cota.disponivelMes}/${cota.limiteMes} (duração ${horas} horas · créditos não acumulativos).`,'set-desc'));
   const bC=mk('button',prevBoost?`Reativar com Cocar (${horas}h)`:`Confirmar com Cocar (${horas}h)`,'opy-primary');bC.type='button';bC.disabled=!cota.podeImpulsionar;
-  bC.onclick=()=>go({action:'boost_create',mode:'cocar',duracaoHoras:horas},`Publicação impulsionada com Cocar por ${horas} horas!`);
+  bC.onclick=()=>go({action:'boost_create',mode:'cocar',duracaoHoras:horas},`Publicação impulsionada com Cocar por ${horas} horas!`,bC);
   cocarBox.append(bC);
  }else{
   cocarBox.append(mk('p',`Contas com Selo Cocar (R$ 15,00/mês) recebem 1 impulsionamento por semana (até 4 por mês, ${horas} horas cada, não acumulativos).`,'set-desc'));
@@ -270,7 +273,7 @@ window.OpyBoostDialog=async function(post,{apiGet,change,toast,showError}){
   semBox.append(mk('p',`Seu saldo: ${saldo} ${moeda} · Custo: ${custo} ${moeda} (${horas} horas de distribuição rotativa no feed, podendo ser reativada depois com ${moeda}).`,'set-desc'));
   const bS=mk('button',okSaldo?(prevBoost?`Reativar com ${custo} ${moeda} (${horas}h)`:`Confirmar com ${custo} ${moeda} (${horas}h)`):`Faltam ${custo-saldo} ${moeda}`,'opy-primary');
   bS.type='button';bS.disabled=!okSaldo;
-  bS.onclick=()=>go({action:'boost_create',mode:'sementes',duracaoHoras:horas},`Publicação impulsionada com ${custo} ${moeda} por ${horas} horas!`);
+  bS.onclick=()=>go({action:'boost_create',mode:'sementes',duracaoHoras:horas},`Publicação impulsionada com ${custo} ${moeda} por ${horas} horas!`,bS);
   semBox.append(bS);
  }else{
   semBox.append(mk('p',`O impulsionamento por ${moeda} está desativado no momento.`,'set-desc'));
@@ -283,11 +286,11 @@ window.OpyBoostDialog=async function(post,{apiGet,change,toast,showError}){
   const plBox=mk('section',undefined,'boost-option');
   plBox.append(mk('h3','⭐ Plano '+p.current.nome),mk('p',`Em uso: ${usedPlano} de ${p.current.impulsosPublicacoes} impulsionamentos simultâneos.`,'set-desc'));
   const bP=mk('button','Confirmar com o plano','opy-primary');bP.type='button';bP.disabled=usedPlano>=p.current.impulsosPublicacoes;
-  bP.onclick=()=>go({action:'boost_create',mode:'plano'},'Publicação impulsionada pelo seu plano!');
+  bP.onclick=()=>go({action:'boost_create',mode:'plano'},'Publicação impulsionada pelo seu plano!',bP);
   plBox.append(bP);dlg.append(plBox);
  }
 
- dlg.append(mk('p','Algoritmo Reverso: sua publicação recebe borda de destaque e circula de forma aleatória e rotativa no feed, com equilíbrio entre toda a comunidade.','set-desc'),footRow());
+ dlg.append(errBox,mk('p','Algoritmo Reverso: sua publicação recebe borda de destaque e circula de forma aleatória e rotativa no feed, com equilíbrio entre toda a comunidade.','set-desc'),footRow());
  dlg.addEventListener('close',()=>dlg.remove());
  document.body.append(dlg);dlg.showModal();
 };
