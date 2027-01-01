@@ -484,6 +484,7 @@ const views = {
       { cat: 'conteudo', title: 'OPY Páginas pendentes', desc: 'Novas páginas e denúncias aguardando análise editorial.', count: ps.pages || 0, tab: 'opy-paginas', cta: 'Abrir OPY Páginas' },
       { cat: 'conteudo', title: 'OPY Blogs & Artigos', desc: 'Blogs, artigos e revisões pendentes de publicação.', count: ps.blogs || 0, tab: 'opy-blogs', cta: 'Abrir OPY Blogs' },
       { cat: 'conteudo', title: 'OPY Comunidades', desc: 'Solicitações de criação, correções e denúncias em comunidades.', count: ps.communities || 0, tab: 'comunidades', cta: 'Abrir Comunidades' },
+      { cat: 'conteudo', title: 'Saberes & Cursos Online', desc: 'Propostas de cursos técnicos, palestras e cursos de línguas aguardando aprovação e pedidos de matrícula.', count: ps.saberes || 0, href: '/saberes/', cta: 'Abrir Saberes & Cursos' },
       { cat: 'conteudo', title: 'MOMENTOS (Vídeos)', desc: 'Denúncias de momentos e moderação audiovisual.', count: ps.momentos || 0, tab: 'momentos', cta: 'Abrir MOMENTOS' },
       { cat: 'comercial', title: 'Mercado (Lojas & Comissões)', desc: 'Lojas em aprovação ou correção e comissões propostas.', count: ps.market || 0, tab: 'mercado', cta: 'Abrir Mercado' },
       { cat: 'comercial', title: 'Planos & Campanhas', desc: 'Contratações de planos e pagamentos de impulsionamento.', count: (ps.plans || 0) + (ps.boosts || 0), tab: 'decisoes', cta: 'Abrir Decisões' }
@@ -494,7 +495,7 @@ const views = {
       const c = el('article', undefined, 'adm-card adm-pend-card');
       const top = el('div', undefined, 'adm-card-head');
       top.append(el('h3', item.title), pill(String(item.count), item.count > 0 ? 'is-warn' : 'is-ok'));
-      c.append(top, el('p', item.desc, 'adm-muted'), btn(item.cta, () => go(item.tab), item.count > 0 ? 'is-primary' : ''));
+      c.append(top, el('p', item.desc, 'adm-muted'), btn(item.cta, () => { if (item.href) location.href = item.href; else go(item.tab); }, item.count > 0 ? 'is-primary' : ''));
       grid.append(c);
     });
     box.append(grid);
