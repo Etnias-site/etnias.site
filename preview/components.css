@@ -1224,3 +1224,11 @@ body.opy-preview #community-detail .feed-float.community-tabs>button[aria-presse
 .welcome-profile-rule{padding:10px 12px;border-radius:8px;border-left:3px solid #b84a27;background:rgba(184,74,39,.08);font-size:13px;line-height:1.45}
 :root[data-theme=dark] .pf-gate-banner{background:#1d221f;border-color:rgba(232,148,96,.4)}
 :root[data-theme=dark] .pf-gate-pct{background:rgba(232,148,96,.18);color:#f3b574}
+/* Chat no celular: esconde barra flutuante inferior dentro da conversa/teclado aberto e mantém escrita sempre visível */
+@media (max-width:700px){
+  body.opy-chat-thread .opy-bottom,
+  body.opy-keyboard-open .opy-bottom{display:none!important}
+  body.opy-chat-thread[data-preview-route=messages]{padding-bottom:0!important}
+  body.opy-chat-thread #chat-workspace .chat-input-pill textarea{max-height:96px!important;overflow-y:auto!important;overscroll-behavior:contain}
+  body.opy-chat-thread #chat-workspace #chat-form{padding:8px 10px max(8px,env(safe-area-inset-bottom))!important}
+}
