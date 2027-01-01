@@ -1119,14 +1119,19 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
   .opy-notif-actions{gap:6px!important}
   .opy-notif-actions>button,.opy-notif-actions>a{height:28px!important;min-height:28px!important;max-height:28px!important;padding:0 10px!important;font-size:11.5px!important;border-radius:7px!important}
 }
-/* Tradução sob demanda em publicações e comentários */
-.opy-tr-bar{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;font-size:12px}
-.opy-tr-bar.is-cmt{margin-top:3px;font-size:11.5px}
-.opy-tr-btn{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px;border-radius:999px;border:1px solid var(--border,rgba(128,128,128,.25));background:transparent;color:var(--accent,#a86438);font:inherit;font-weight:600;cursor:pointer;line-height:1;transition:background .15s ease,border-color .15s ease}
+/* Badge de Comunidade / Página no cabeçalho do post: compacto e organizado no PC e celular */
+.post-community-badge{display:inline-flex!important;align-items:center!important;max-width:min(240px,100%)!important;padding:1px 7px!important;margin:1px 0 0!important;font-size:11px!important;font-weight:600!important;line-height:1.35!important;border-radius:999px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;vertical-align:middle!important}
+@media (max-width:600px){
+  .post-community-badge{max-width:185px!important;font-size:10.5px!important;padding:1px 6px!important}
+}
+/* Tradução sob demanda em publicações e comentários (linha própria, compacto, sem colar em Ver mais/Ver menos) */
+.opy-tr-bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:100%;clear:both;margin-top:6px;font-size:11px}
+.opy-tr-bar.is-cmt{margin-top:3px;font-size:10.5px}
+.opy-tr-btn{display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 7px;border-radius:999px;border:1px solid var(--border,rgba(128,128,128,.25));background:transparent;color:var(--accent,#a86438);font:inherit;font-size:11px;font-weight:600;cursor:pointer;line-height:1;transition:background .15s ease,border-color .15s ease}
 .opy-tr-btn:hover{background:color-mix(in srgb,var(--accent,#a86438) 10%,transparent);border-color:var(--accent,#a86438)}
 .opy-tr-btn:disabled{opacity:.6;cursor:wait}
-.opy-tr-sel{height:26px;padding:0 8px;border-radius:999px;border:1px solid var(--border,rgba(128,128,128,.25));background:var(--surface-2,rgba(128,128,128,.08));color:inherit;font:inherit;font-size:11.5px;cursor:pointer;max-width:155px}
-.opy-tr-bar.is-cmt .opy-tr-btn,.opy-tr-bar.is-cmt .opy-tr-sel{height:23px;font-size:11px;padding:0 7px}
+.opy-tr-sel{height:22px;padding:0 6px;border-radius:999px;border:1px solid var(--border,rgba(128,128,128,.25));background:var(--surface-2,rgba(128,128,128,.08));color:inherit;font:inherit;font-size:10.5px;cursor:pointer;max-width:126px}
+.opy-tr-bar.is-cmt .opy-tr-btn,.opy-tr-bar.is-cmt .opy-tr-sel{height:20px;font-size:10.5px;padding:0 6px}
 .opy-tr-out{margin-top:6px;padding:8px 11px;border-radius:10px;border-left:3px solid var(--accent,#a86438);background:var(--surface-2,rgba(168,100,56,.08));font-size:.94em;line-height:1.45}
 .opy-tr-out.is-cmt{padding:6px 9px;margin-top:4px;font-size:.92em}
 .opy-tr-out.is-err{border-left-color:#c94a3b;color:#c94a3b}
