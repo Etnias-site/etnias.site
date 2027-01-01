@@ -1110,14 +1110,24 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
 .opy-rich-editor .opy-ed-emoji{display:inline-block;width:1.45em;height:1.45em;vertical-align:middle;object-fit:contain;margin:0 .1em;user-select:none}
 .compose-editor-box[data-bg-color] .opy-rich-editor{color:#fff!important;text-align:center;font-weight:700;font-size:21px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;align-content:center;min-height:190px;padding:24px 16px}
 .compose-editor-box[data-bg-color] .opy-rich-editor:empty::before{color:rgba(255,255,255,.78);opacity:1}
-/* Avisos / Notificações: botões pequenos alinhados lado a lado e botão × fixo no canto superior direito */
-.opy-notif,.opy-notif-list li{position:relative!important}
-.opy-notif .notif-dismiss-btn,.opy-notif-list li .notif-dismiss-btn{position:absolute!important;top:6px!important;right:6px!important;left:auto!important;width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;padding:0!important;margin:0!important}
-.opy-notif-actions{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important;margin-top:8px!important}
-.opy-notif-actions>button,.opy-notif-actions>a{display:inline-flex!important;align-items:center!important;justify-content:center!important;height:30px!important;min-height:30px!important;max-height:30px!important;padding:0 11px!important;margin:0!important;font-size:12px!important;font-weight:600!important;line-height:1!important;border-radius:8px!important;white-space:nowrap!important;box-sizing:border-box!important;flex:0 0 auto!important;text-decoration:none!important}
+/* Avisos / Notificações: botões Seguir de volta, Ver perfil, Aceitar e Recusar perfeitamente alinhados no mesmo eixo */
+.opy-notif,.opy-notif-list li,.notification-card{position:relative!important}
+.opy-notif .notif-dismiss-btn,.opy-notif-list li .notif-dismiss-btn,.notification-card .notif-dismiss-btn{position:absolute!important;top:6px!important;right:6px!important;left:auto!important;width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;padding:0!important;margin:0!important}
+.opy-notif-actions,.notification-card .community-member-actions,.opy-notifs-list .community-member-actions{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important;margin-top:8px!important;width:100%!important}
+.opy-notif-actions>button,.opy-notif-actions>a,.notification-card .community-member-actions>button,.notification-card .community-member-actions>a,.opy-notifs-list .community-member-actions>button,.opy-notifs-list .community-member-actions>a{display:inline-flex!important;align-items:center!important;justify-content:center!important;height:30px!important;min-height:30px!important;max-height:30px!important;padding:0 11px!important;margin:0!important;font-size:12px!important;font-weight:600!important;line-height:1!important;border-radius:8px!important;white-space:nowrap!important;box-sizing:border-box!important;flex:0 0 auto!important;text-decoration:none!important;vertical-align:middle!important}
 @media (max-width:760px){
-  .opy-notif-actions{gap:6px!important}
-  .opy-notif-actions>button,.opy-notif-actions>a{height:28px!important;min-height:28px!important;max-height:28px!important;padding:0 10px!important;font-size:11.5px!important;border-radius:7px!important}
+  .opy-notif-actions,.notification-card .community-member-actions,.opy-notifs-list .community-member-actions{gap:6px!important}
+  .opy-notif-actions>button,.opy-notif-actions>a,.notification-card .community-member-actions>button,.notification-card .community-member-actions>a,.opy-notifs-list .community-member-actions>button,.opy-notifs-list .community-member-actions>a{height:28px!important;min-height:28px!important;max-height:28px!important;padding:0 10px!important;font-size:11.5px!important;border-radius:7px!important}
+}
+/* Story photo framing: fundo desfocado ao tirar zoom + barra compacta de zoom */
+.cr-review{overflow:hidden!important}
+.cr-frame-bg{position:absolute!important;inset:-10%!important;width:120%!important;height:120%!important;object-fit:cover!important;filter:blur(28px) brightness(.5)!important;pointer-events:none!important;z-index:0!important}
+.cr-frame-bar{position:absolute!important;left:50%!important;bottom:148px!important;transform:translateX(-50%)!important;z-index:8!important;display:inline-flex!important;align-items:center!important;gap:5px!important;padding:4px 7px!important;border-radius:999px!important;background:rgba(15,15,15,.72)!important;backdrop-filter:blur(10px)!important;border:1px solid rgba(255,255,255,.16)!important}
+.cr-frame-btn{display:inline-flex!important;align-items:center!important;justify-content:center!important;height:28px!important;min-width:28px!important;padding:0 9px!important;margin:0!important;border:0!important;border-radius:999px!important;background:rgba(255,255,255,.12)!important;color:#fff!important;font-size:12px!important;font-weight:700!important;line-height:1!important;cursor:pointer!important;white-space:nowrap!important}
+.cr-frame-btn.is-active{background:#c56b38!important;color:#fff!important}
+.cr-frame-val{font-size:11px!important;font-weight:700!important;color:rgba(255,255,255,.88)!important;padding:0 4px!important;min-width:34px!important;text-align:center!important;font-variant-numeric:tabular-nums!important}
+@media (hover:none) and (pointer:coarse),(max-width:760px){
+  .cr-frame-bar{display:none!important}
 }
 /* Badge de Comunidade / Página no cabeçalho do post: compacto, só o nome da origem ao lado do horário */
 .preview-author{align-items:center!important}
