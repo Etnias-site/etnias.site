@@ -7,7 +7,7 @@ const TARGETS = [
   ['en', '🌐 English'],
   ['es', '🌐 Español'],
   ['gn', '🌿 Guarani'],
-  ['arw', '🌿 Aruaque (Arawak)'],
+  ['arw', '🌿 Aruaque'],
   ['ter', '🌿 Terena'],
   ['yrl', '🌿 Nheengatu'],
   ['tpw', '🌿 Tupi Antigo'],
