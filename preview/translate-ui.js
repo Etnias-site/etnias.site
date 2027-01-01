@@ -175,8 +175,22 @@ function attachTranslateControl(textEl, kind) {
   textEl.after(bar, outBox);
 }
 
+function compactOriginBadge(el) {
+  if (!el || el.dataset.opyBadgeTrim === '1') return;
+  const raw = (el.textContent || '').trim();
+  const clean = raw.replace(/^(?:Comunidade\s*·\s*|na\s+página\s+)/i, '').trim();
+  if (clean && clean !== raw) {
+    if (!el.title) el.title = raw;
+    el.textContent = clean;
+  }
+  el.dataset.opyBadgeTrim = '1';
+}
+
 function scan(root) {
   if (!root || root.nodeType !== 1) return;
+  // Badges de Comunidade/Página no cabeçalho: mostra só o nome da origem, sem "Comunidade · "
+  if (root.matches?.('.post-community-badge')) compactOriginBadge(root);
+  root.querySelectorAll?.('.post-community-badge').forEach(compactOriginBadge);
   // Publicações (.post-copy)
   if (root.matches?.('.post-copy')) attachTranslateControl(root, 'post');
   root.querySelectorAll?.('.post-copy').forEach(el => attachTranslateControl(el, 'post'));

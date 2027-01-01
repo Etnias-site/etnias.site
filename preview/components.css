@@ -1119,17 +1119,17 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
   .opy-notif-actions{gap:6px!important}
   .opy-notif-actions>button,.opy-notif-actions>a{height:28px!important;min-height:28px!important;max-height:28px!important;padding:0 10px!important;font-size:11.5px!important;border-radius:7px!important}
 }
-/* Badge de Comunidade / Página no cabeçalho do post: 2 linhas idênticas ao padrão, sem deslocar nome nem Seguindo */
+/* Badge de Comunidade / Página no cabeçalho do post: compacto, só o nome da origem ao lado do horário */
 .preview-author{align-items:center!important}
 .preview-author>div{min-width:0!important;flex:1 1 auto!important}
-.preview-author>div:has(.post-community-badge){display:flex!important;flex-wrap:wrap!important;align-items:center!important;column-gap:6px!important;row-gap:2px!important}
-.preview-author>div:has(.post-community-badge)>.author-name-btn{flex:0 0 100%!important;justify-content:flex-start!important;text-align:left!important;min-width:0!important}
-.preview-author>div:has(.post-community-badge)>small{order:1!important;flex:0 0 auto!important}
+.preview-author>div:has(.post-community-badge){display:flex!important;flex-wrap:wrap!important;align-items:center!important;column-gap:5px!important;row-gap:1px!important}
+.preview-author>div:has(.post-community-badge)>.author-name-btn{flex:0 0 100%!important;justify-content:flex-start!important;text-align:left!important;min-width:0!important;min-height:0!important;height:auto!important;padding-block:0!important;line-height:1.25!important}
+.preview-author>div:has(.post-community-badge)>small{order:1!important;flex:0 0 auto!important;line-height:1.2!important}
 .preview-author>div:has(.post-community-badge)>.post-community-badge{order:2!important}
-.post-community-badge{display:inline-block!important;max-width:min(210px,100%)!important;padding:1px 7px!important;margin:0!important;font-size:10.5px!important;font-weight:600!important;line-height:1.35!important;border-radius:999px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;vertical-align:middle!important;color:#1b5e36!important;background:rgba(27,94,54,.11)!important}
+.post-community-badge{display:inline-block!important;max-width:min(190px,100%)!important;padding:0 6px!important;margin:0!important;font-size:10px!important;font-weight:600!important;line-height:1.45!important;border-radius:999px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;vertical-align:middle!important;color:#1b5e36!important;background:rgba(27,94,54,.11)!important}
 :root[data-theme=dark] .post-community-badge{color:#8de0a8!important;background:rgba(76,175,112,.18)!important}
 @media (max-width:600px){
-  .post-community-badge{max-width:155px!important;font-size:10px!important;padding:1px 6px!important}
+  .post-community-badge{max-width:140px!important;font-size:9.5px!important;padding:0 5px!important}
 }
 /* Tradução sob demanda em publicações e comentários (linha própria, compacto, sem colar em Ver mais/Ver menos) */
 .opy-tr-bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:100%;clear:both;margin-top:6px;font-size:11px}
