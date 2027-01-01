@@ -123,15 +123,17 @@ function setUploadProgress(pct, label, tone='') {
 function syncMobileView() {
  const ws=$('#chat-workspace');
  if(ws&&ws.dataset)ws.dataset.mobileView=key?'thread':'list';
+ document.body.classList.toggle('opy-chat-thread',!!key);
  fitMessenger();
 }
 function fitMessenger() {
  const m=document.querySelector('#chat-workspace .chat-messenger');if(!m?.getBoundingClientRect||typeof innerWidth!=='number')return;
  if(innerWidth>700){m.style.height='';m.style.minHeight='';return;}
  const bar=document.querySelector('.opy-bottom'),barH=bar&&getComputedStyle(bar).display!=='none'?bar.getBoundingClientRect().height:0;
- const vv=window.visualViewport,full=vv?Math.min(vv.height,innerHeight):innerHeight,tight=innerHeight-full>160||document.body.classList.contains('opy-keyboard-open');
+ const vv=window.visualViewport,full=vv?Math.min(vv.height,innerHeight):innerHeight,tight=innerHeight-full>160||document.body.classList.contains('opy-keyboard-open')||document.activeElement?.id==='chat-text';
  m.style.minHeight=tight?'0':'';
- m.style.height=Math.max(tight?200:320,Math.floor(full-(m.getBoundingClientRect().top+scrollY)-barH-(tight?4:22)))+'px';
+ const top=Math.max(0,m.getBoundingClientRect().top);
+ m.style.height=Math.max(tight?180:320,Math.floor(full-top-barH-(tight?4:12)))+'px';
 }
 const logElInit=$('#chat-log');
 let pinBottom=true;
@@ -313,21 +315,23 @@ function stash() { if(key)drafts.set(key,{text:$('#chat-text').value,reply,attac
 let lastChatLen=0;
 function grow() {
  const t=$('#chat-text');if(!t)return;
+ const maxH=typeof innerWidth==='number'&&innerWidth<=700?96:140;
  const len=t.value.length;
  const prevTop=t.scrollTop;
  const atEnd=(t.selectionStart??len)>=len-1;
  if(len===0){
   t.style.height='40px';
- }else if(len<lastChatLen){
+ }else if(len<lastChatLen||t.clientHeight>maxH){
   t.style.height='40px';
-  t.style.height=Math.min(140,Math.max(40,t.scrollHeight))+'px';
+  t.style.height=Math.min(maxH,Math.max(40,t.scrollHeight))+'px';
   t.scrollTop=atEnd?t.scrollHeight:prevTop;
- }else if(t.scrollHeight>t.clientHeight&&t.clientHeight<140){
-  t.style.height=Math.min(140,t.scrollHeight)+'px';
+ }else if(t.scrollHeight>t.clientHeight&&t.clientHeight<maxH){
+  t.style.height=Math.min(maxH,t.scrollHeight)+'px';
   if(atEnd)t.scrollTop=t.scrollHeight;
  }else if(atEnd&&t.scrollHeight>t.clientHeight){
   t.scrollTop=t.scrollHeight;
  }
+ if(atEnd)requestAnimationFrame(()=>{t.scrollTop=t.scrollHeight;keepLogPinned();});
  lastChatLen=len;
 }
 
@@ -1185,6 +1189,14 @@ $('#chat-text').addEventListener('input',()=>{
  }
 });
 $('#chat-text').addEventListener('click',checkMentionTrigger);
+$('#chat-text').addEventListener('focus',()=>{
+ document.body.classList.add('opy-keyboard-open');
+ fitMessenger();grow();keepLogPinned();
+ setTimeout(()=>{fitMessenger();grow();keepLogPinned();},180);
+});
+$('#chat-text').addEventListener('blur',()=>{
+ setTimeout(()=>{if(document.activeElement?.id!=='chat-text'){document.body.classList.remove('opy-keyboard-open');fitMessenger();}},120);
+});
 $('#chat-text').addEventListener('keydown',e=>{
  if(mentionCandidates.length){
   if(e.key==='ArrowDown'){e.preventDefault();mentionActive=(mentionActive+1)%mentionCandidates.length;paintMentionPop();return;}
