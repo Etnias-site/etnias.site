@@ -1126,6 +1126,9 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
 .cr-frame-btn{display:inline-flex!important;align-items:center!important;justify-content:center!important;height:28px!important;min-width:28px!important;padding:0 9px!important;margin:0!important;border:0!important;border-radius:999px!important;background:rgba(255,255,255,.12)!important;color:#fff!important;font-size:12px!important;font-weight:700!important;line-height:1!important;cursor:pointer!important;white-space:nowrap!important}
 .cr-frame-btn.is-active{background:#c56b38!important;color:#fff!important}
 .cr-frame-val{font-size:11px!important;font-weight:700!important;color:rgba(255,255,255,.88)!important;padding:0 4px!important;min-width:34px!important;text-align:center!important;font-variant-numeric:tabular-nums!important}
+@media (hover:none) and (pointer:coarse),(max-width:760px){
+  .cr-frame-bar{display:none!important}
+}
 /* Badge de Comunidade / Página no cabeçalho do post: compacto, só o nome da origem ao lado do horário */
 .preview-author{align-items:center!important}
 .preview-author>div{min-width:0!important;flex:1 1 auto!important}
