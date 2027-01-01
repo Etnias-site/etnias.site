@@ -335,41 +335,120 @@ function paintReviewMeta(f, info) {
   reviewMeta.hidden = false;
 }
 
-// Enquadrar a foto do story antes de publicar: arrastar move, pinça ou roda do mouse aproxima. Ao enviar, recorta o que está no quadro.
+// Enquadrar a foto do story antes de publicar: arrastar move, pinça, roda do mouse ou botões dão/retiram zoom (inclusive abaixo de 1× para caber inteira). Ao enviar, grava exatamente o enquadramento.
 let frame = null;
 function enableFraming(img) {
-  frame = { img, s: 1, x: 0, y: 0 };
+  const W0 = Math.max(1, review.clientWidth), H0 = Math.max(1, review.clientHeight);
+  const k0 = Math.max(W0 / img.naturalWidth, H0 / img.naturalHeight);
+  const containS = Math.min(1, Math.min(W0 / img.naturalWidth, H0 / img.naturalHeight) / k0);
+  const minS = Math.min(0.45, containS);
+  frame = { img, s: 1, x: 0, y: 0, k0, containS, minS };
+
+  // Fundo desfocado atrás da foto para quando a pessoa tira zoom (igual Instagram Stories)
+  const bg = make('img', undefined, 'cr-frame-bg');
+  bg.src = img.src;
+  bg.alt = '';
+  bg.setAttribute('aria-hidden', 'true');
+  review.prepend(bg);
+
+  // Barra discreta de controle de zoom (dar zoom, tirar zoom, encaixar inteira, preencher)
+  const bar = make('div', undefined, 'cr-frame-bar');
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', 'Zoom e enquadramento da foto');
+  const bOut = make('button', '−', 'cr-frame-btn'); bOut.type = 'button'; bOut.title = 'Retirar zoom'; bOut.setAttribute('aria-label', 'Retirar zoom');
+  const bFit = make('button', 'Ajustar', 'cr-frame-btn'); bFit.type = 'button'; bFit.title = 'Mostrar foto inteira';
+  const bFill = make('button', 'Preencher', 'cr-frame-btn'); bFill.type = 'button'; bFill.title = 'Preencher tela';
+  const bIn = make('button', '+', 'cr-frame-btn'); bIn.type = 'button'; bIn.title = 'Dar zoom'; bIn.setAttribute('aria-label', 'Dar zoom');
+  const lbl = make('span', '100%', 'cr-frame-val');
+  bar.append(bOut, bFit, bFill, bIn, lbl);
+  review.append(bar);
+
   const pts = new Map(); let last = null;
   const clamp = () => {
-    const W = review.clientWidth, H = review.clientHeight, k = Math.max(W / img.naturalWidth, H / img.naturalHeight) * frame.s;
-    const mx = Math.max(0, (img.naturalWidth * k - W) / 2), my = Math.max(0, (img.naturalHeight * k - H) / 2);
-    frame.x = Math.min(mx, Math.max(-mx, frame.x)); frame.y = Math.min(my, Math.max(-my, frame.y));
+    const W = Math.max(1, review.clientWidth), H = Math.max(1, review.clientHeight);
+    frame.s = Math.min(4, Math.max(frame.minS, frame.s));
+    const k = frame.k0 * frame.s;
+    const dw = img.naturalWidth * k, dh = img.naturalHeight * k;
+    const mx = Math.max(W * 0.45, Math.abs(dw - W) / 2);
+    const my = Math.max(H * 0.45, Math.abs(dh - H) / 2);
+    frame.x = Math.min(mx, Math.max(-mx, frame.x));
+    frame.y = Math.min(my, Math.max(-my, frame.y));
     img.style.transform = `translate(-50%,-50%) translate(${frame.x}px,${frame.y}px) scale(${frame.s})`;
+    lbl.textContent = `${Math.round(frame.s * 100)}%`;
+    bFit.classList.toggle('is-active', Math.abs(frame.s - frame.containS) < 0.04 && frame.containS < 0.99);
+    bFill.classList.toggle('is-active', Math.abs(frame.s - 1) < 0.04);
   };
-  { const W = review.clientWidth, H = review.clientHeight, k0 = Math.max(W / img.naturalWidth, H / img.naturalHeight);
-    Object.assign(img.style, { inset: 'auto', left: '50%', top: '50%', width: img.naturalWidth * k0 + 'px', height: img.naturalHeight * k0 + 'px', maxWidth: 'none', objectFit: 'fill' }); clamp(); }
+  Object.assign(img.style, {
+    position: 'absolute', inset: 'auto', left: '50%', top: '50%',
+    width: img.naturalWidth * k0 + 'px', height: img.naturalHeight * k0 + 'px',
+    maxWidth: 'none', maxHeight: 'none', objectFit: 'fill', zIndex: '1'
+  });
+  clamp();
+
+  bOut.onclick = e => { e.stopPropagation(); frame.s = Math.max(frame.minS, frame.s - 0.15); clamp(); };
+  bIn.onclick = e => { e.stopPropagation(); frame.s = Math.min(4, frame.s + 0.15); clamp(); };
+  bFit.onclick = e => { e.stopPropagation(); frame.s = frame.containS; frame.x = 0; frame.y = 0; clamp(); };
+  bFill.onclick = e => { e.stopPropagation(); frame.s = 1; frame.x = 0; frame.y = 0; clamp(); };
+
   const state = () => { const p = [...pts.values()]; return p.length > 1 ? { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), cx: (p[0].x + p[1].x) / 2, cy: (p[0].y + p[1].y) / 2 } : { d: 0, cx: p[0].x, cy: p[0].y }; };
   img.style.touchAction = 'none'; img.style.cursor = 'grab';
-  img.addEventListener('pointerdown', e => { img.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); last = state(); });
-  img.addEventListener('pointermove', e => {
-    if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const now = state(); frame.x += now.cx - last.cx; frame.y += now.cy - last.cy;
-    if (now.d && last.d) frame.s = Math.min(4, Math.max(1, frame.s * now.d / last.d));
-    last = now; clamp();
-  });
-  const up = e => { pts.delete(e.pointerId); last = pts.size ? state() : null; };
-  img.addEventListener('pointerup', up); img.addEventListener('pointercancel', up);
-  img.addEventListener('wheel', e => { e.preventDefault(); frame.s = Math.min(4, Math.max(1, frame.s * (e.deltaY < 0 ? 1.1 : 0.9))); clamp(); }, { passive: false });
-  say('Arraste para enquadrar. Use dois dedos ou a roda do mouse para aproximar.');
+  const onDown = e => {
+    if (e.target.closest?.('.cr-frame-bar')) return;
+    try { review.setPointerCapture(e.pointerId); } catch {}
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    last = state();
+  };
+  const onMove = e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const now = state();
+    if (last) {
+      frame.x += now.cx - last.cx;
+      frame.y += now.cy - last.cy;
+      if (now.d && last.d) frame.s = Math.min(4, Math.max(frame.minS, frame.s * now.d / last.d));
+    }
+    last = now;
+    clamp();
+  };
+  const onUp = e => { pts.delete(e.pointerId); last = pts.size ? state() : null; };
+  review.onpointerdown = onDown;
+  review.onpointermove = onMove;
+  review.onpointerup = onUp;
+  review.onpointercancel = onUp;
+  review.onwheel = e => {
+    if (!frame) return;
+    e.preventDefault();
+    frame.s = Math.min(4, Math.max(frame.minS, frame.s * (e.deltaY < 0 ? 1.1 : 0.9)));
+    clamp();
+  };
+  say('Arraste para posicionar. Use dois dedos, a roda do mouse ou os botões + e − para dar ou tirar zoom.');
 }
 async function framedFile() {
-  if (!frame || (frame.s === 1 && !frame.x && !frame.y)) return file;
-  const { img, s, x, y } = frame, W = review.clientWidth, H = review.clientHeight;
+  if (!frame || (Math.abs(frame.s - 1) < 0.005 && Math.abs(frame.x) < 1 && Math.abs(frame.y) < 1)) return file;
+  const { img, s, x, y, k0 } = frame, W = review.clientWidth, H = review.clientHeight;
   if (!W || !H || !img.naturalWidth || !img.naturalHeight) return file;
-  const k = Math.max(W / img.naturalWidth, H / img.naturalHeight) * s;
-  const c = document.createElement('canvas'); c.width = 1080; c.height = Math.round(1080 * H / W);
-  c.getContext('2d').drawImage(img, img.naturalWidth / 2 + (-W / 2 - x) / k, img.naturalHeight / 2 + (-H / 2 - y) / k, W / k, H / k, 0, 0, c.width, c.height);
-  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86));
+  const c = document.createElement('canvas');
+  c.width = 1080;
+  c.height = Math.round(1080 * H / W);
+  const ctx = c.getContext('2d');
+  // Fundo escuro + foto desfocada preenchida (para quando o usuário tira zoom)
+  ctx.fillStyle = '#111111';
+  ctx.fillRect(0, 0, c.width, c.height);
+  try {
+    ctx.save();
+    ctx.filter = 'blur(36px) brightness(0.55)';
+    const bgScale = Math.max(c.width / img.naturalWidth, c.height / img.naturalHeight) * 1.08;
+    const bgW = img.naturalWidth * bgScale, bgH = img.naturalHeight * bgScale;
+    ctx.drawImage(img, (c.width - bgW) / 2, (c.height - bgH) / 2, bgW, bgH);
+    ctx.restore();
+  } catch {}
+  const ratio = c.width / W;
+  const dw = img.naturalWidth * k0 * s * ratio;
+  const dh = img.naturalHeight * k0 * s * ratio;
+  const dx = (c.width - dw) / 2 + x * ratio;
+  const dy = (c.height - dh) / 2 + y * ratio;
+  ctx.drawImage(img, dx, dy, dw, dh);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
   return blob ? new File([blob], 'story.jpg', { type: 'image/jpeg' }) : file;
 }
 
