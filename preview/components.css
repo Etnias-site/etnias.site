@@ -1200,11 +1200,8 @@ body.opy-preview #community-detail .feed-float.community-tabs>button[aria-presse
 .adm-preset-tag{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(168,100,56,.15);color:var(--accent,#a86438)}
 .adm-preset-tag.is-ready{background:rgba(36,143,78,.16);color:#1f7a44}
 .adm-preset-item>.adm-btn{align-self:flex-start;margin-top:auto}
-/* Live no celular: seletor de público limpo, chips de motivo, controles compactos translúcidos e seta recolhível */
+/* Live no celular: seletor de público limpo, controles compactos translúcidos e seta recolhível */
 #opy-creator .cr-audience select{border:0!important;background:transparent!important;box-shadow:none!important;padding:4px 6px!important;min-height:36px!important;color:#fff!important;text-shadow:0 1px 3px rgba(0,0,0,.65)}
-#opy-creator .cr-title{flex-direction:column;align-items:center;gap:8px}
-.cr-live-purpose{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:520px}
-.cr-live-purpose .cr-mini-pill{min-height:30px;padding:4px 10px;font-size:12px}
 .cr-host-toggle{position:absolute;top:calc(126px + env(safe-area-inset-top));right:8px;z-index:7;width:32px;height:32px;min-width:32px!important;min-height:32px!important;padding:0!important;border:1px solid rgba(255,255,255,.28)!important;border-radius:999px!important;background:rgba(0,0,0,.28)!important;color:#fff!important;font:700 20px/1 inherit!important;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(6px);opacity:.78;transition:opacity .18s ease,background .18s ease}
 .cr-host-toggle:hover,.cr-host-toggle:focus-visible{opacity:1;background:rgba(0,0,0,.52)!important}
 #opy-creator .cr-host-tools{top:calc(166px + env(safe-area-inset-top));right:8px;align-items:flex-end;gap:6px;transition:transform .22s ease,opacity .22s ease}

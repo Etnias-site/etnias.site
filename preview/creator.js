@@ -21,7 +21,7 @@ const zoomWideBtn = el('creator-zoom-wide'), zoom1xBtn = el('creator-zoom-1x'), 
 const reviewMeta = el('creator-review-meta');
 const uploadBox = el('creator-upload'), uploadBar = el('creator-upload-bar'), uploadLabel = el('creator-upload-label'), uploadCancelBtn = el('creator-upload-cancel');
 
-let mode = 'story', step = 'camera', file = null, fileInfo = null, previewObjectUrl = '', livePurpose = '';
+let mode = 'story', step = 'camera', file = null, fileInfo = null, previewObjectUrl = '';
 let gallery = [], recorder = null, recTimer = 0, recTick = 0, recStartAt = 0, recCancelled = false;
 let holdTimer = 0, pressAt = 0, recStyle = 'tap', uploadAbort = null;
 let zoomState = { supported: false, min: 1, max: 3, step: 0.2, value: 1, wideFit: true };
@@ -747,16 +747,6 @@ all('[data-cr-mode]', dlg).forEach(b => b.addEventListener('click', () => {
 }));
 
 // ---------- live ----------
-function setLivePurpose(next) {
-  livePurpose = next || '';
-  all('#creator-live-purpose [data-live-purpose]', dlg).forEach(b => {
-    b.setAttribute('aria-pressed', String(b.dataset.livePurpose === livePurpose));
-  });
-}
-all('#creator-live-purpose [data-live-purpose]', dlg).forEach(b => b.addEventListener('click', () => {
-  setLivePurpose(livePurpose === b.dataset.livePurpose ? '' : b.dataset.livePurpose);
-}));
-
 const hostToggleBtn = el('creator-host-toggle');
 function setHostCollapsed(collapsed) {
   dlg.classList.toggle('is-host-collapsed', !!collapsed);
@@ -855,17 +845,9 @@ async function openLiveCamera() {
 function paintFormat() { const f = L()?.format || 'portrait'; const b = el('creator-format'); b.textContent = f === 'portrait' ? '9:16' : '16:9'; b.setAttribute('aria-label', 'Formato da live: ' + (f === 'portrait' ? 'vertical 9:16' : 'horizontal 16:9')); dlg.dataset.format = f; }
 el('creator-format').addEventListener('click', () => { if (isLive()) return; L().setFormat(L().format === 'portrait' ? 'landscape' : 'portrait'); paintFormat(); });
 async function startLive() {
-  const cleanTitle = (title.value || '').trim();
-  if (!livePurpose && !cleanTitle) {
-    msg.textContent = 'Conte o motivo da live ou escolha "Teste" antes de começar.';
-    msg.hidden = false;
-    title.focus();
-    toast('Informe o motivo da live ou toque em "Teste".');
-    return;
-  }
   shutter.disabled = true; msg.textContent = 'Conectando à live…'; msg.hidden = false; say('Conectando…');
   try {
-    await L().goLive({ title: cleanTitle, purpose: livePurpose, communityId: el('creator-audience').value });
+    await L().goLive({ title: (title.value || '').trim(), communityId: el('creator-audience').value });
     msg.hidden = true;
     ensureHostExtras();
     setHostCollapsed(false);
@@ -901,7 +883,6 @@ dlg.addEventListener('close', () => {
   delete review.dataset.orient;
   review.replaceChildren();
   title.value = '';
-  setLivePurpose('');
   setHostCollapsed(false);
 });
 function open(next = 'story') {
