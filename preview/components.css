@@ -783,6 +783,7 @@ body.is-page-open .middlecol{width:100%!important;max-width:100%!important;paddi
 body.is-community-open .leftcol{display:none!important}
 body.is-community-open .opy-home-layout{display:block!important;max-width:1040px!important;margin:0 auto!important}
 body.is-community-open .middlecol{width:100%!important;max-width:100%!important;margin:0 auto!important}
+body.is-community-open .preview-page{padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important;margin-bottom:0!important}
 body.is-community-open .preview-page>h1,
 body.is-community-open .communities-top-bar{display:none!important}
 .communities-top-bar{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important}
@@ -1105,7 +1106,8 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
 }
 /* Editor visual de texto no Novo post (mostra a imagem real dos emojis enquanto digita) */
 .opy-rich-hidden-ta{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;pointer-events:none!important}
-.opy-rich-editor{min-height:110px;max-height:42vh;overflow-y:auto;width:100%;box-sizing:border-box;padding:10px 4px;font:inherit;font-size:18px;line-height:1.45;color:inherit;outline:none;white-space:pre-wrap;word-break:break-word;cursor:text}
+.opy-rich-editor{min-height:110px;max-height:42vh;overflow-y:auto;width:100%;box-sizing:border-box;padding:10px 4px;font:inherit;font-size:18px;line-height:1.45;color:inherit;outline:none!important;border:0!important;box-shadow:none!important;white-space:pre-wrap;word-break:break-word;cursor:text}
+.opy-rich-editor:focus,.opy-rich-editor:focus-visible,.compose-editor-box:focus-within{outline:none!important;box-shadow:none!important;border-color:transparent!important}
 .opy-rich-editor:empty::before{content:attr(data-placeholder);opacity:.55;pointer-events:none}
 .opy-rich-editor .opy-ed-emoji{display:inline-block;width:1.45em;height:1.45em;vertical-align:middle;object-fit:contain;margin:0 .1em;user-select:none}
 .compose-editor-box[data-bg-color] .opy-rich-editor{color:#fff!important;text-align:center;font-weight:700;font-size:21px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;align-content:center;min-height:190px;padding:24px 16px}
@@ -1129,18 +1131,55 @@ body[data-preview-route=fotografos] .fg-root{width:100%!important;min-height:cal
 @media (hover:none) and (pointer:coarse),(max-width:760px){
   .cr-frame-bar{display:none!important}
 }
-/* Badge de Comunidade / Página no cabeçalho do post: compacto, só o nome da origem ao lado do horário */
-.preview-author{align-items:center!important}
-.preview-author>div{min-width:0!important;flex:1 1 auto!important}
-.preview-author>div:has(.post-community-badge){display:flex!important;flex-wrap:wrap!important;align-items:center!important;column-gap:5px!important;row-gap:1px!important}
-.preview-author>div:has(.post-community-badge)>.author-name-btn{flex:0 0 100%!important;justify-content:flex-start!important;text-align:left!important;min-width:0!important;min-height:0!important;height:auto!important;padding-block:0!important;line-height:1.25!important}
-.preview-author>div:has(.post-community-badge)>small{order:1!important;flex:0 0 auto!important;line-height:1.2!important}
-.preview-author>div:has(.post-community-badge)>.post-community-badge{order:2!important}
-.post-community-badge{display:inline-block!important;max-width:min(190px,100%)!important;padding:0 6px!important;margin:0!important;font-size:10px!important;font-weight:600!important;line-height:1.45!important;border-radius:999px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;vertical-align:middle!important;color:#1b5e36!important;background:rgba(27,94,54,.11)!important}
+/* Cabeçalho do post: avatar + nome/horário/badge à esquerda, Seguir/Seguindo + ··· sempre colados à direita */
+.preview-author{display:flex!important;align-items:center!important;gap:10px!important}
+.preview-author>div:not(.post-more){min-width:0!important;flex:1 1 auto!important}
+.preview-author>.post-more{flex:0 0 auto!important;margin-left:2px!important}
+.preview-author>.post-more>button{width:28px!important;min-width:28px!important;height:28px!important;min-height:28px!important;padding:0!important;display:inline-flex!important;align-items:center!important;justify-content:center!important}
+.preview-author .author-name-btn{font-size:14px!important;line-height:1.25!important;min-height:0!important;height:auto!important;padding-block:0!important;max-width:100%!important}
+.preview-author .preview-follow{flex:0 0 auto!important;margin-left:auto!important;height:24px!important;min-height:24px!important;max-height:24px!important;padding:0 9px!important;font-size:11px!important;font-weight:700!important;border-radius:7px!important}
+.preview-author>div:not(.post-more):has(.post-community-badge){display:flex!important;flex-wrap:wrap!important;align-items:center!important;column-gap:5px!important;row-gap:1px!important}
+.preview-author>div:not(.post-more):has(.post-community-badge)>.author-name-btn{flex:0 0 100%!important;justify-content:flex-start!important;text-align:left!important;min-width:0!important}
+.preview-author>div:not(.post-more):has(.post-community-badge)>small{order:1!important;flex:0 0 auto!important;line-height:1.2!important}
+.preview-author>div:not(.post-more):has(.post-community-badge)>.post-community-badge{order:2!important}
+.post-community-badge{display:inline-block!important;max-width:min(185px,100%)!important;padding:0 6px!important;margin:0!important;font-size:10px!important;font-weight:600!important;line-height:1.45!important;border-radius:999px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;vertical-align:middle!important;color:#1b5e36!important;background:rgba(27,94,54,.11)!important}
 :root[data-theme=dark] .post-community-badge{color:#8de0a8!important;background:rgba(76,175,112,.18)!important}
 @media (max-width:600px){
-  .post-community-badge{max-width:140px!important;font-size:9.5px!important;padding:0 5px!important}
+  .preview-author{gap:8px!important}
+  .preview-author .author-name-btn{font-size:13.5px!important}
+  .preview-author .preview-follow{height:23px!important;min-height:23px!important;padding:0 8px!important;font-size:10.5px!important}
+  .post-community-badge{max-width:130px!important;font-size:9.5px!important;padding:0 5px!important}
 }
+/* Comunidades: padrão visual modular em blocos das Páginas (Devem pastel) — blocos separados sobre fundo escuro/claro, avatar redondo, 2 botões em tom terra + ··· e barra única de abas */
+body.opy-preview #community-detail{display:flex!important;flex-direction:column!important;gap:14px!important;background:transparent!important;border:0!important;padding:0!important;box-shadow:none!important}
+body.opy-preview #community-detail .community-detail-nav{margin:0!important}
+body.opy-preview #community-detail .community-detail-nav button{background:var(--color-surface,#231c15)!important;border:1px solid var(--color-border-subtle,rgba(128,128,128,.25))!important;color:var(--color-text-primary,inherit)!important;border-radius:10px!important;height:34px!important;min-height:34px!important;padding:0 14px!important;font-size:13px!important}
+body.opy-preview #community-detail .community-hero.cm-detail-hero{background:var(--color-surface,#231c15)!important;border:1px solid var(--color-border-subtle,rgba(128,128,128,.22))!important;border-radius:16px!important;overflow:hidden!important;box-shadow:none!important;margin:0!important}
+body.opy-preview #community-detail .community-inline-composer{background:var(--color-surface,#231c15)!important;border:1px solid var(--color-border-subtle,rgba(128,128,128,.22))!important;border-radius:16px!important;padding:18px 20px!important;margin:0!important;box-shadow:none!important}
+body.opy-preview .cm-composer-foot,body.opy-preview .pg-composer-foot{display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;margin-top:10px!important;padding-top:0!important;border-top:0!important}
+body.opy-preview .cm-composer-left{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center!important;gap:6px!important;flex:0 1 auto!important;min-width:0!important;width:auto!important}
+body.opy-preview .cm-media-btn,body.opy-preview .cm-submit-btn{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:auto!important;min-width:0!important;height:32px!important;min-height:32px!important;max-height:32px!important;padding:0 11px!important;margin:0!important;border-radius:8px!important;font-size:12px!important;font-weight:700!important;line-height:1!important;white-space:nowrap!important;flex:0 0 auto!important;box-sizing:border-box!important}
+body.opy-preview .cm-vis-select{display:inline-flex!important;align-items:center!important;width:auto!important;min-width:84px!important;max-width:136px!important;height:36px!important;min-height:36px!important;max-height:36px!important;padding:0 6px!important;margin:0!important;border-radius:8px!important;border:1px solid var(--color-border-subtle,rgba(128,128,128,.25))!important;background:var(--color-bg,transparent)!important;color:var(--color-text-primary,inherit)!important;font:inherit!important;font-size:12px!important;line-height:1!important;white-space:nowrap!important;box-sizing:border-box!important;flex:0 0 auto!important}
+.cm-media-preview{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.cm-media-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;background:var(--color-surface-muted,rgba(128,128,128,.14));border:1px solid var(--color-border-subtle,rgba(128,128,128,.24));font-size:12px;max-width:100%}
+.cm-media-chip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px}
+.cm-media-chip-rm{background:transparent!important;border:0!important;padding:0 2px!important;margin:0!important;height:auto!important;min-height:0!important;color:inherit!important;font-size:12px!important;cursor:pointer;opacity:.75}
+.cm-media-chip-rm:hover{opacity:1}
+body.opy-preview #community-detail .cm-hero-av-wrap{margin-top:-42px!important;position:relative!important;z-index:2!important;flex:0 0 84px!important;width:84px!important;height:84px!important}
+body.opy-preview #community-detail .cm-detail-av-img,body.opy-preview #community-detail .community-detail-avatar{width:84px!important;min-width:84px!important;max-width:84px!important;height:84px!important;min-height:84px!important;flex:0 0 84px!important;aspect-ratio:1/1!important;border-radius:50%!important;border:3px solid var(--color-surface,#181410)!important;box-shadow:0 3px 10px rgba(0,0,0,.28)!important;object-fit:cover!important}
+body.opy-preview #community-detail .community-hero-actions{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important;margin-top:8px!important}
+body.opy-preview #community-detail .community-hero-actions>button,body.opy-preview #community-detail .community-hero-actions .cm-more-btn{display:inline-flex!important;align-items:center!important;justify-content:center!important;height:30px!important;min-height:30px!important;max-height:30px!important;padding:0 12px!important;margin:0!important;font-size:12.5px!important;font-weight:700!important;line-height:1!important;border-radius:8px!important;white-space:nowrap!important;flex:0 0 auto!important;cursor:pointer!important;list-style:none!important}
+body.opy-preview #community-detail .community-hero-actions .cm-more-btn::-webkit-details-marker{display:none!important}
+body.opy-preview #community-detail .community-hero-actions .pf-pill-brown{background:#a86438!important;color:#fff!important;border:1px solid transparent!important}
+:root[data-theme=dark] body.opy-preview #community-detail .community-hero-actions .pf-pill-brown{background:#c58a5e!important;color:#1b130d!important}
+body.opy-preview #community-detail .community-hero-actions .pf-pill-line{background:var(--color-surface-muted,rgba(128,128,128,.16))!important;color:var(--color-text-primary,inherit)!important;border:1px solid var(--color-border-subtle,rgba(128,128,128,.25))!important}
+body.opy-preview #community-detail .cm-more-pop{position:relative!important;display:inline-flex!important}
+body.opy-preview #community-detail .cm-more-menu{min-width:185px!important;right:auto!important;left:0!important;top:36px!important;z-index:30!important}
+body.opy-preview #community-detail .cm-more-menu .cm-more-danger{color:#d9534f!important}
+body.opy-preview #community-detail .feed-float.community-tabs,body.opy-preview #community-detail .community-tabs{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none!important;gap:4px!important;padding:4px 8px 0!important;margin:0!important;border-radius:14px!important;border:1px solid var(--color-border-subtle,rgba(128,128,128,.22))!important;background:var(--color-surface,#231c15)!important;box-shadow:none!important}
+body.opy-preview #community-detail .community-tabs::-webkit-scrollbar{display:none!important}
+body.opy-preview #community-detail .feed-float.community-tabs>button,body.opy-preview #community-detail .community-tabs>button{flex:1 0 auto!important;background:transparent!important;background-color:transparent!important;border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;height:38px!important;min-height:38px!important;max-height:38px!important;padding:0 12px!important;margin:0!important;font-size:13px!important;font-weight:600!important;color:var(--color-text-secondary,inherit)!important;white-space:nowrap!important;box-shadow:none!important}
+body.opy-preview #community-detail .feed-float.community-tabs>button[aria-pressed="true"],body.opy-preview #community-detail .community-tabs>button[aria-pressed="true"]{background:transparent!important;background-color:transparent!important;color:var(--color-text-primary,inherit)!important;border-bottom:2px solid var(--color-terracotta,#c56b38)!important}
 /* Tradução sob demanda em publicações e comentários (linha própria, compacto, sem colar em Ver mais/Ver menos) */
 .opy-tr-bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:100%;clear:both;margin-top:6px;font-size:11px}
 .opy-tr-bar.is-cmt{margin-top:3px;font-size:10.5px}

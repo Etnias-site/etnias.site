@@ -6,6 +6,9 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import http from 'node:http';
 import https from 'node:https';
+import { readState } from './store.mjs';
+import { plainText } from './plain-text.mjs';
+import { publicPost, publicCommunity, publicProfile } from './share.mjs';
 
 const MAX_BYTES = 400 * 1024, MAX_REDIRECTS = 3, TIMEOUT_MS = 5000;
 const HIT_MS = 6 * 36e5, MISS_MS = 10 * 6e4, CACHE_MAX = 500;
@@ -143,10 +146,118 @@ function remember(url, value, ms) {
   while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
 }
 
+function mediaPathOf(id) {
+  return id ? `/api/media?id=${encodeURIComponent(id)}` : '';
+}
+
+async function resolveInternalEtniasPreview(rawUrl) {
+  let u;
+  try { u = new URL(rawUrl); } catch { return null; }
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  if (!['etnias.site', 'casa-opy-preview.vercel.app', '127.0.0.1', 'localhost'].includes(host)) return null;
+  const p = u.pathname.replace(/\/+$/, '') || '/';
+  const isEtniasRoute = (p === '/paginas' && u.searchParams.has('p')) ||
+    (p === '/grupos' && u.searchParams.has('c')) ||
+    (p === '/eventos' && (u.searchParams.has('e') || u.searchParams.has('id'))) ||
+    (p === '/mercado' && (u.searchParams.has('id') || u.searchParams.has('p'))) ||
+    (p === '/perfil' && u.searchParams.has('u')) ||
+    /^\/(?:p|c|e|u)\/[^/]+$/.test(p);
+  if (!isEtniasRoute) return null;
+  const state = (await readState())?.data;
+  if (!state) return null;
+
+  // 1. Página (/paginas/?p=<id>)
+  if (p === '/paginas' && u.searchParams.get('p')) {
+    const id = u.searchParams.get('p');
+    const pg = (state.pages || []).find(x => x.id === id && !x.removed && !x.suspended);
+    if (!pg) return null;
+    const desc = clean(pg.bio || pg.description || [pg.category, pg.location].filter(Boolean).join(' · '), 300);
+    return {
+      url: rawUrl, host: 'etnias.site', site: 'Página · Etnias',
+      title: clean(pg.name, 160),
+      description: desc || 'Página na rede Etnias.site',
+      image: mediaPathOf(pg.coverId || pg.avatarId)
+    };
+  }
+  // 2. Comunidade (/grupos/?c=<id> ou /c/<id>)
+  const commId = p === '/grupos' ? u.searchParams.get('c') : (/^\/c\/([^/]+)$/.exec(p)?.[1] || '');
+  if (commId) {
+    const c = publicCommunity(state, decodeURIComponent(commId));
+    if (!c) return null;
+    return {
+      url: rawUrl, host: 'etnias.site', site: 'Comunidade · Etnias',
+      title: clean(c.name, 160),
+      description: clean(c.bio || c.description || c.category, 300),
+      image: mediaPathOf(c.coverId || c.avatarId)
+    };
+  }
+  // 3. Evento (/eventos/?e=<id> ou /e/<id>)
+  const evId = p === '/eventos' ? (u.searchParams.get('e') || u.searchParams.get('id')) : (/^\/e\/([^/]+)$/.exec(p)?.[1] || '');
+  if (evId) {
+    const ev = (state.events || []).find(x => x.id === decodeURIComponent(evId) && !x.removed);
+    if (!ev) return null;
+    const pgCover = ev.pageId ? (state.pages || []).find(x => x.id === ev.pageId)?.coverId : '';
+    return {
+      url: rawUrl, host: 'etnias.site', site: 'Evento · Etnias',
+      title: clean(ev.title || ev.name, 160),
+      description: clean(ev.description || ev.location, 300),
+      image: mediaPathOf(ev.coverId || pgCover)
+    };
+  }
+  // 4. Produto no Mercado (/mercado/?id=<id> ou /mercado/?p=<id>)
+  if (p === '/mercado' && (u.searchParams.get('id') || u.searchParams.get('p'))) {
+    const pid = u.searchParams.get('id') || u.searchParams.get('p');
+    const prod = (state.products || []).find(x => x.id === pid && !x.removed);
+    if (!prod) return null;
+    const price = prod.priceCents ? `R$ ${(prod.priceCents / 100).toFixed(2).replace('.', ',')}` : (prod.price ? `R$ ${prod.price}` : '');
+    const imgId = prod.photoIds?.[0] || prod.photos?.[0]?.id || prod.imageId || '';
+    return {
+      url: rawUrl, host: 'etnias.site', site: 'Mercado · Etnias',
+      title: clean(price ? `${prod.title || prod.name} · ${price}` : (prod.title || prod.name), 160),
+      description: clean(prod.description || prod.category, 300),
+      image: mediaPathOf(imgId)
+    };
+  }
+  // 5. Publicação (/p/<id>)
+  const postMatch = /^\/p\/([^/]+)$/.exec(p);
+  if (postMatch) {
+    const post = publicPost(state, decodeURIComponent(postMatch[1]));
+    if (!post) return null;
+    const imgId = post.photos?.[0]?.id || (post.media?.kind === 'image' ? post.media.id : '') || post.media?.posterId || '';
+    return {
+      url: rawUrl, host: 'etnias.site', site: 'Publicação · Etnias',
+      title: clean(post.author || 'Publicação no Etnias', 160),
+      description: clean(plainText(post.text || ''), 300),
+      image: mediaPathOf(imgId)
+    };
+  }
+  // 6. Perfil (/u/<user> ou /perfil/?u=<user>)
+  const uRef = p === '/perfil' ? u.searchParams.get('u') : (/^\/u\/([^/]+)$/.exec(p)?.[1] || '');
+  if (uRef) {
+    const acc = publicProfile(state, decodeURIComponent(uRef));
+    if (!acc) return null;
+    return {
+      url: rawUrl, host: 'etnias.site', site: 'Perfil · Etnias',
+      title: clean(acc.name, 160),
+      description: clean(acc.bio || (acc.username ? `@${acc.username}` : ''), 300),
+      image: mediaPathOf(acc.coverId || acc.avatarId)
+    };
+  }
+  return null;
+}
+
 export async function linkPreview(userId, rawUrl, { lookup } = {}) {
   const asked = String(rawUrl || '').slice(0, 2000);
   const hit = cache.get(asked);
   if (hit && hit.until > Date.now()) return hit.value;
+  // Links internos do Etnias (Páginas, Comunidades, Eventos, Mercado, Posts, Perfis): resolve direto do estado sem cair no banner genérico de /entrar/.
+  try {
+    const internal = await resolveInternalEtniasPreview(asked);
+    if (internal) {
+      remember(asked, internal, HIT_MS);
+      return internal;
+    }
+  } catch {}
   // No máximo 30 prévias novas por minuto por pessoa, para o servidor não virar ferramenta de varredura.
   const now = Date.now(); const recent = (perUser.get(userId) || []).filter(t => now - t < 6e4);
   if (recent.length >= 30) { const e = new Error('Muitos links de uma vez. Tente de novo em instantes.'); e.status = 429; throw e; }
