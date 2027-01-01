@@ -33,7 +33,7 @@ function Etnias_OpyItems() {
     $config = Etnias_OpyConfig();
     $items = array(
         'opy' => array('Início', 'home', 'opy-symbol', '', 'Sua casa de entrada para a comunidade.'),
-        'saberes' => array('Saberes', 'saberes', 'saberes', '', 'Cursos comunitários, oficinas e Área do Aluno estão sendo preparados e chegam em uma próxima atualização.'),
+        'saberes' => array('Saberes', 'saberes', 'saberes', '', 'Cursos técnicos, palestras, cursos de línguas e trilhas de conhecimento.'),
         'conexoes' => array('Conexão', 'conexao', 'conexoes', '', 'Encontre pessoas e fortaleça suas relações na comunidade.'),
         'grupos' => array('Grupos', 'suggested-groups', 'grupos', 'groups', 'As comunidades estão desativadas neste ambiente.'),
         'paginas' => array('Páginas', 'suggested-pages', 'paginas', 'pages', 'As páginas estão desativadas neste ambiente.'),
