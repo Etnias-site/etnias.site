@@ -28,8 +28,10 @@ export const CANONICAL_ACCOUNTS = [
   { id: 'acc_eventos_repassar', code: '2003', name: 'Valores de eventos a repassar', account_type: 'liability', module: 'eventos', description: 'Inscrições pagas de eventos destinadas aos organizadores.' },
   { id: 'acc_valores_devolucao', code: '2004', name: 'Valores em devolução', account_type: 'liability', module: 'geral', description: 'Valores registrados para estorno e devolução ao pagador.' },
   { id: 'acc_fretes_pagar', code: '2005', name: 'Valores de frete a liquidar', account_type: 'liability', module: 'mercado', description: 'Valores de frete cobrados no Mercado destinados à liquidação de etiquetas (Etnias Entregas / Melhor Envio).' },
-  { id: 'acc_receita_propria', code: '3001', name: 'Receita própria', account_type: 'revenue', module: 'servicos', description: 'Receitas próprias da Etnias Tecnologia (planos, assinaturas e serviços).' },
+  { id: 'acc_carteira_usuarios', code: '2006', name: 'Carteiras de usuários (saldo)', account_type: 'liability', module: 'geral', description: 'Saldos recarregados na Carteira Etnias que pertencem aos usuários até serem utilizados.' },
+  { id: 'acc_receita_propria', code: '3001', name: 'Receita própria', account_type: 'revenue', module: 'servicos', description: 'Receitas próprias da Etnias Tecnologia (planos, impulsos e serviços).' },
   { id: 'acc_comissoes', code: '3002', name: 'Comissões', account_type: 'revenue', module: 'mercado', description: 'Comissões comerciais da plataforma sobre vendas e intermediações.' },
+  { id: 'acc_doacoes_etnias', code: '3003', name: 'Doações ao Etnias', account_type: 'revenue', module: 'coleta', description: 'Doações institucionais destinadas diretamente à manutenção da plataforma Etnias.' },
   { id: 'acc_tarifas_bancarias', code: '4001', name: 'Tarifas bancárias', account_type: 'expense', module: 'geral', description: 'Tarifas bancárias registradas durante a conciliação.' }
 ];
 
