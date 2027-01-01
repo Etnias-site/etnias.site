@@ -8,6 +8,7 @@ import { hashPassword } from './session.mjs';
 import { revokeAccess } from './recovery.mjs';
 import { decidePlanRequest, decideVerification, adminQueues, plansOpen, testPayments, planAdminActions, adminPlansView, adminPlansAction } from './planos.mjs';
 import { decideBoost, boostQueue } from './impulsos.mjs';
+import { saberesSummaryForAdmin } from './saberes.mjs';
 import { brandingActions, adminBrandingView, brandingAction } from './auth-branding.mjs';
 import { rbacActions, rbacAction, activeTeamEntry, teamEntryOf, effectiveLevel, effectivePerms, levelRank, touchAdminAccess, isEnvAdmin, registrosParaLeitor, teamView } from './rbac.mjs';
 import { opyPagesAdminActions, opyPagesAdminAction, opyPagesAdminView } from './opy-pages-admin.mjs';
@@ -372,8 +373,10 @@ export function adminView(state, viewer, params = new URLSearchParams(), env = p
   const eventsCount = (eventsAdmin?.overview?.pendingApproval || 0) + (eventsAdmin?.overview?.openReports || 0);
   const jobsCount = (jobsAdmin?.overview?.pendingApproval || 0) + (jobsAdmin?.overview?.rhPending || 0) + (jobsAdmin?.overview?.openReports || 0);
   const coletaCount = (coletaAdmin?.overview?.pendingApproval || 0) + (coletaAdmin?.overview?.pendingAccountability || 0) + (coletaAdmin?.overview?.pendingPayouts || 0) + (coletaAdmin?.overview?.pendingRefunds || 0) + (coletaAdmin?.overview?.openReports || 0);
+  const saberesSum = saberesSummaryForAdmin(state);
+  const saberesCount = saberesSum.pendingCourses + saberesSum.pendingAccess;
   const pendingSummary = {
-    total: openAlertsCount + verifCount + plansCount + boostsCount + pagesCount + blogsCount + commCount + marketCount + momentosCount + eventsCount + jobsCount + coletaCount,
+    total: openAlertsCount + verifCount + plansCount + boostsCount + pagesCount + blogsCount + commCount + marketCount + momentosCount + eventsCount + jobsCount + coletaCount + saberesCount,
     alerts: openAlertsCount,
     verifications: verifCount,
     plans: plansCount,
@@ -385,7 +388,8 @@ export function adminView(state, viewer, params = new URLSearchParams(), env = p
     momentos: momentosCount,
     events: eventsCount,
     jobs: jobsCount,
-    coletas: coletaCount
+    coletas: coletaCount,
+    saberes: saberesCount
   };
   const recentActivity = [
     ...(state.adminLog || []).slice(-12).map(l => ({ kind: 'admin', icon: '🛡️', title: l.summary || l.action || 'Ação administrativa', actor: l.actorName || 'Equipe', at: l.at || 0, tab: 'registro' })),

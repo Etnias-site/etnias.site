@@ -1771,7 +1771,7 @@ export default async function handler(req, res) {
         await saveMedia(upload.id, upload.bytes, upload.type);
       }
     }
-    if (body.action === 'trilha_save' && body.cover) {
+    if ((body.action === 'trilha_save' || body.action === 'trilha_propose') && body.cover) {
       upload = mediaInput(body.cover);
       if (upload.kind !== 'image') fail(400, 'A capa precisa ser uma foto PNG, JPG, GIF ou WebP.');
       await saveMedia(upload.id, upload.bytes, upload.type);

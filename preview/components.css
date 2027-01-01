@@ -1232,3 +1232,30 @@ body.opy-preview #community-detail .feed-float.community-tabs>button[aria-presse
   body.opy-chat-thread #chat-workspace .chat-input-pill textarea{max-height:96px!important;overflow-y:auto!important;overscroll-behavior:contain}
   body.opy-chat-thread #chat-workspace #chat-form{padding:8px 10px max(8px,env(safe-area-inset-bottom))!important}
 }
+/* Saberes & Cursos Online: filtros de categoria, badges, curadoria e matrículas */
+.saber-head-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.saber-admin-alert{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:10px;border:1.5px solid rgba(184,74,39,.35);background:rgba(184,74,39,.08);margin-bottom:12px;font-size:13.5px}
+.saber-cats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.saber-cat-chip{min-height:34px;padding:0 12px;border-radius:8px;border:1.5px solid var(--color-border-subtle);background:var(--color-surface);color:var(--color-text-primary);font:700 12.5px/1 inherit;cursor:pointer}
+.saber-cat-chip[aria-pressed=true]{background:#15803d;border-color:#15803d;color:#fff}
+.saber-badges{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.saber-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:8px;font-size:11.5px;font-weight:700;background:rgba(128,128,128,.14);color:var(--color-text-primary)}
+.saber-badge.is-free{background:rgba(21,128,61,.14);color:#15803d}
+.saber-badge.is-paid{background:rgba(184,74,39,.15);color:#9a3b1c}
+.saber-badge.is-warn{background:rgba(217,119,6,.16);color:#b45309}
+.saber-badge.is-danger{background:rgba(220,38,38,.15);color:#b91c1c}
+.saber-status-box{padding:10px 12px;border-radius:10px;font-size:13px;font-weight:600;margin:8px 0}
+.saber-status-box.is-warn{background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.35);color:#92400e}
+.saber-status-box.is-danger{background:rgba(220,38,38,.1);border:1px solid rgba(220,38,38,.35);color:#991b1b}
+.saber-admin-box{margin:16px 0;padding:14px;border-radius:12px;border:1.5px solid var(--color-border-subtle);background:var(--color-surface-subtle,rgba(128,128,128,.06));display:flex;flex-direction:column;gap:10px}
+.saber-admin-box h3,.saber-admin-box h4{margin:0;font-size:14.5px}
+.saber-grant-form{display:flex;gap:8px;flex-wrap:wrap}
+.saber-grant-form input{flex:1 1 200px;min-height:38px;padding:6px 10px;border-radius:8px;border:1px solid var(--color-border-subtle);background:var(--color-surface);color:var(--color-text-primary)}
+.saber-enroll-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.saber-enroll-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:8px;border:1px solid var(--color-border-subtle);background:var(--color-surface);font-size:13px}
+.saber-lesson-locked{display:flex;align-items:center;gap:10px;padding:10px 12px;opacity:.68}
+:root[data-theme=dark] .saber-badge.is-free{color:#86efac}
+:root[data-theme=dark] .saber-badge.is-paid{color:#f3b574}
+:root[data-theme=dark] .saber-badge.is-warn{color:#fcd34d}
+:root[data-theme=dark] .saber-status-box.is-warn{color:#fde68a}
+:root[data-theme=dark] .saber-status-box.is-danger{color:#fca5a5}
