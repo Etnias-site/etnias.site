@@ -294,3 +294,38 @@ window.OpyBoostDialog=async function(post,{apiGet,change,toast,showError}){
  dlg.addEventListener('close',()=>dlg.remove());
  document.body.append(dlg);dlg.showModal();
 };
+
+// Banner de completude mínima de perfil (80% + foto + apresentação) para liberar recursos da plataforma.
+(()=>{
+ const renderProfileGateBanner=()=>{
+  const S=window.OpyShared;
+  const me=S?.state?.me;
+  const info=me?.profileCompleteness;
+  const host=document.getElementById('conteudo')||document.querySelector('main');
+  let box=document.getElementById('opy-profile-gate-banner');
+  if(!host||!info||info.complete||me.role){if(box)box.remove();return;}
+  const sig=JSON.stringify([info.percent,info.missing,location.pathname]);
+  if(box&&box.dataset.sig===sig)return;
+  if(!box){box=document.createElement('section');box.id='opy-profile-gate-banner';box.className='pf-gate-banner';box.setAttribute('aria-label','Complete seu perfil');host.prepend(box);}
+  box.dataset.sig=sig;
+  const pct=Math.max(0,Math.min(100,Number(info.percent||0)));
+  const onAccount=location.pathname.startsWith('/conta');
+  const mk=(t,txt,cls)=>{const n=document.createElement(t);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n;};
+  box.replaceChildren();
+  const head=mk('div',undefined,'pf-gate-head');
+  head.append(mk('strong',`Complete seu perfil (${pct}% de ${info.minPercent||80}%)`),mk('span',`Faltam ${Math.max(0,(info.minPercent||80)-pct)}%`,'pf-gate-pct'));
+  const bar=mk('div',undefined,'pf-gate-bar');const fill=mk('span');fill.style.width=pct+'%';bar.append(fill);
+  const desc=mk('p','Para fazer postagens, criar páginas ou blogs, impulsionar publicações e adquirir planos, preencha pelo menos 80% do seu perfil (com foto e apresentação).','pf-gate-desc');
+  const miss=mk('p','Falta preencher: '+(info.missing||[]).join(' · '),'pf-gate-missing');
+  box.append(head,bar,desc,miss);
+  if(!onAccount){
+   const a=mk('a','Completar meu perfil','opy-primary pf-gate-cta');a.href='/conta/';
+   box.append(a);
+  }
+ };
+ const start=()=>{
+  renderProfileGateBanner();
+  setInterval(renderProfileGateBanner,1800);
+ };
+ document.readyState==='loading'?document.addEventListener('DOMContentLoaded',start,{once:true}):start();
+})();

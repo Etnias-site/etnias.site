@@ -63,6 +63,7 @@ import { linkPreview, linkImage } from './link-preview.mjs';
 import { postMediaIds, findPostMedia, repostSemOriginal, retirarPublicacao } from './post-media.mjs';
 import { planActions, planAction, plansView, planOf, planBadge, decidePlanRequest, decideVerification, userGamificationView, awardMissionPoints } from './planos.mjs';
 import { boostActions, boostAction, sponsoredFor, financeView, settleBoosts } from './impulsos.mjs';
+import { profileCompleteness, assertProfileCompleteForAction } from './profile-gate.mjs';
 import { areaView } from './areas.mjs';
 import { saberesActions, saberesAction, saberesView, saberMedia } from './saberes.mjs';
 import { marketActions, marketAction, marketMedia, MAX_MARKET_PHOTOS, MAX_MARKET_VARIATIONS, MAX_VARIATION_PHOTOS } from './mercado.mjs';
@@ -286,7 +287,7 @@ function phoneOf(value, country = 'BR') {
 const profileUrl = id => id ? `/api/media?id=${id}` : '';
 function member(account) {
   return { consent: { sensitive: !!account.consent?.sensitive, location: !!account.consent?.location, terms: account.consent?.terms?.version || '' }, id: account.id, name: account.name, username: account.username, bio: account.bio || '', affiliation: account.affiliation || '', belonging: account.belonging || '', povo: account.povo || '', phone: legacyPhoneToE164(account.phone || '') || account.phone || '', country: validCountry(account.country), primaryLanguage: account.primaryLanguage || '', otherLanguages: Array.isArray(account.otherLanguages) ? account.otherLanguages : [], totpEnabled: !!(account.totp?.enabledAt || account.totp?.enabled), googleKey: account.googleKey || '',
-    avatar: account.avatarUrl || profileUrl(account.avatarId), cover: account.coverUrl || profileUrl(account.coverId), photos: profilePhotosOf(account), city: account.location?.city || '', uf: account.location?.uf || '', profileVisits: account.profileVisits?.total || 0, conexao: conexaoPrefsOf(account), joinedAt: account.createdAt || 0, location: account.location ? [account.location.city, account.location.uf].filter(Boolean).join(', ') : '', verified: !!account.verified, plan: planBadge(account), role: roleOf(account), mustChangePassword: !!account.mustChangePassword, videoAutoplay: account.videoAutoplay === 'on' ? 'on' : account.videoAutoplay === 'off' ? 'off' : '', videoQuality: ['saver', 'auto', 'hd'].includes(account.videoQuality) ? account.videoQuality : 'auto', pronouns: account.pronouns || '' };
+    avatar: account.avatarUrl || profileUrl(account.avatarId), cover: account.coverUrl || profileUrl(account.coverId), photos: profilePhotosOf(account), city: account.location?.city || '', uf: account.location?.uf || '', profileVisits: account.profileVisits?.total || 0, conexao: conexaoPrefsOf(account), joinedAt: account.createdAt || 0, location: account.location ? [account.location.city, account.location.uf].filter(Boolean).join(', ') : '', verified: !!account.verified, plan: planBadge(account), role: roleOf(account), mustChangePassword: !!account.mustChangePassword, videoAutoplay: account.videoAutoplay === 'on' ? 'on' : account.videoAutoplay === 'off' ? 'off' : '', videoQuality: ['saver', 'auto', 'hd'].includes(account.videoQuality) ? account.videoQuality : 'auto', pronouns: account.pronouns || '', profileCompleteness: profileCompleteness(account) };
 }
 function authorKeyOf(post) {
   return post.authorId ? `id:${post.authorId}` : `name:${post.author}`;
@@ -1860,6 +1861,7 @@ export default async function handler(req, res) {
       removedIds = [];
       const currentAccount = sessionAccount(state, session);
       if (!currentAccount) fail(401, 'Entre novamente para continuar.');
+      assertProfileCompleteForAction(currentAccount, body.action);
       const me = member(currentAccount);
       activeMe = me;
       if (state.limits) delete state.limits; // limite por minuto agora fica em memória (antes do transact)

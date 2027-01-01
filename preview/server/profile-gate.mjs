@@ -1,0 +1,93 @@
+// Regra de completude mínima de perfil (80% + foto + apresentação) para liberar criação de conteúdo e contratação.
+import { roleOf } from './admin.mjs';
+
+export const PROFILE_MIN_PERCENT = 80;
+
+export const PROFILE_GATE_ACTIONS = new Set([
+  'publish',
+  'repost',
+  'story_create',
+  'live_start',
+  'page_create',
+  'blog_create',
+  'blog_post_create',
+  'boost_create',
+  'plan_request',
+  'plan_buy_wallet',
+  'plan_redeem_points'
+]);
+
+const ACTION_LABELS = {
+  publish: 'fazer postagens',
+  repost: 'repostar publicações',
+  story_create: 'publicar stories',
+  live_start: 'iniciar lives',
+  page_create: 'criar páginas',
+  blog_create: 'criar blogs',
+  blog_post_create: 'publicar artigos no blog',
+  boost_create: 'impulsionar publicações',
+  plan_request: 'adquirir planos',
+  plan_buy_wallet: 'adquirir planos',
+  plan_redeem_points: 'resgatar planos'
+};
+
+export function profileCompleteness(account) {
+  const nameOk = typeof account?.name === 'string' && account.name.trim().length >= 2;
+  const hasAvatar = !!(String(account?.avatarUrl || '').trim() || String(account?.avatarId || '').trim());
+  const hasBio = typeof account?.bio === 'string' && account.bio.trim().length >= 10;
+  const hasIdentity = !!(
+    String(account?.belonging || '').trim() ||
+    String(account?.povo || '').trim() ||
+    String(account?.affiliation || '').trim()
+  );
+  const hasLocation = !!(
+    String(account?.location?.city || '').trim() ||
+    String(account?.location?.uf || '').trim()
+  );
+
+  const items = [
+    { id: 'avatar', label: 'Foto de perfil', weight: 25, required: true, done: hasAvatar },
+    { id: 'bio', label: 'Apresentação (quem é você)', weight: 25, required: true, done: hasBio },
+    { id: 'identity', label: 'Pertencimento, povo ou afiliação', weight: 20, required: false, done: hasIdentity },
+    { id: 'location', label: 'Cidade e estado', weight: 15, required: false, done: hasLocation },
+    { id: 'name', label: 'Nome', weight: 15, required: true, done: nameOk }
+  ];
+
+  const percent = items.reduce((sum, it) => sum + (it.done ? it.weight : 0), 0);
+  const missing = items.filter(it => !it.done).map(it => it.label);
+  const complete = hasAvatar && hasBio && nameOk && percent >= PROFILE_MIN_PERCENT;
+
+  return {
+    percent,
+    minPercent: PROFILE_MIN_PERCENT,
+    hasAvatar,
+    hasBio,
+    complete,
+    missing,
+    items
+  };
+}
+
+export function profileGateEnabled(env = process.env) {
+  const raw = String(env.OPY_PROFILE_GATE || '').trim();
+  if (raw === '0' || raw === 'false') return false;
+  if (raw === '1' || raw === 'true') return true;
+  return env.NODE_ENV === 'production' || env.OPY_BEHIND_PROXY === '1' || env.VERCEL === '1';
+}
+
+export function assertProfileCompleteForAction(account, action, env = process.env) {
+  if (!profileGateEnabled(env)) return;
+  if (!PROFILE_GATE_ACTIONS.has(action)) return;
+  if (['admin', 'moderator'].includes(roleOf(account))) return;
+  const info = profileCompleteness(account);
+  if (info.complete) return;
+  const verb = ACTION_LABELS[action] || 'usar este recurso';
+  const falta = info.missing.length ? ` Falta preencher: ${info.missing.join(', ')}.` : '';
+  const err = new Error(
+    `Complete pelo menos ${PROFILE_MIN_PERCENT}% do seu perfil (com foto e apresentação) para ${verb}. Seu perfil está em ${info.percent}%.${falta}`
+  );
+  err.status = 403;
+  err.code = 'PROFILE_INCOMPLETE';
+  err.profileCompleteness = info;
+  throw err;
+}
