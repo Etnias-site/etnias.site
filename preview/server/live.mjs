@@ -114,6 +114,11 @@ export function liveAction(state, me, body, env = process.env, now = Date.now())
     case 'live_stop': {
       const post = liveOf(state, body, me, { host: true, mustBeActive: false });
       if (active(post)) end(post, now);
+      if (body.discard === true) {
+        state.posts = (state.posts || []).filter(p => p.id !== post.id);
+        state.expiredLiveRecordings = [...new Set([...(state.expiredLiveRecordings || []), post.id])].slice(-200);
+        return { postId: post.id, discarded: true };
+      }
       return { postId: post.id };
     }
     case 'live_watch': {
@@ -335,6 +340,14 @@ export async function attachRecordings(store, env = process.env, now = Date.now(
     } catch {}
   }
   const giveUp = new Set(pending.filter(p => !found.has(p.id) && now - p.live.endedAt > RECORDING_WAIT_MS).map(p => p.id));
+  const liveIds = new Set((data.posts || []).filter(p => p.live).map(p => p.id));
+  const orphanIds = [];
+  try {
+    for (const name of await readdir(dir)) {
+      if (isUuid(name) && !liveIds.has(name)) orphanIds.push(name);
+    }
+  } catch {}
+  const toDeleteDisk = [...new Set([...queuedRemove, ...orphanIds])];
   if (found.size || giveUp.size || queuedRemove.length) {
     await store.transact(state => {
       if (queuedRemove.length) {
@@ -348,9 +361,9 @@ export async function attachRecordings(store, env = process.env, now = Date.now(
         else if (giveUp.has(p.id)) p.live.recording = 'none';
       }
     });
-    for (const id of queuedRemove) {
-      await rm(join(dir, id), { recursive: true, force: true }).catch(() => {});
-    }
+  }
+  for (const id of toDeleteDisk) {
+    await rm(join(dir, id), { recursive: true, force: true }).catch(() => {});
   }
 }
 
