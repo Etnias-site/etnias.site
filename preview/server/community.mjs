@@ -63,7 +63,7 @@ import { linkPreview, linkImage } from './link-preview.mjs';
 import { postMediaIds, findPostMedia, repostSemOriginal, retirarPublicacao } from './post-media.mjs';
 import { planActions, planAction, plansView, planOf, planBadge, decidePlanRequest, decideVerification, userGamificationView, awardMissionPoints } from './planos.mjs';
 import { boostActions, boostAction, sponsoredFor, financeView, settleBoosts } from './impulsos.mjs';
-import { profileCompleteness, assertProfileCompleteForAction } from './profile-gate.mjs';
+import { profileCompleteness, assertProfileCompleteForAction, profileGateNotification } from './profile-gate.mjs';
 import { areaView } from './areas.mjs';
 import { saberesActions, saberesAction, saberesView, saberMedia } from './saberes.mjs';
 import { marketActions, marketAction, marketMedia, MAX_MARKET_PHOTOS, MAX_MARKET_VARIATIONS, MAX_VARIATION_PHOTOS } from './mercado.mjs';
@@ -612,6 +612,8 @@ function notificationItems(state, me, ctx) {
   const excerpt = p => (p.text || '').replace(/\s+/g, ' ').trim().slice(0, 60) || (p.media ? 'sua foto' : 'sua publicação');
   const now = Date.now();
   const items = [];
+  const pgNotif = profileGateNotification(mineAcc);
+  if (pgNotif) items.push(pgNotif);
   // (release) P1-3: notificações são projecção pública — contas em exclusão não aparecem; a equipa vê tudo
   // (hiddenKeys vazio). Reposto no merge 038.1a: os usos ficaram sem as definições.
   const naoOculto = key => !ctx.hiddenKeys?.has(key);

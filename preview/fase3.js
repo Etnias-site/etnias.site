@@ -323,6 +323,46 @@ window.OpyBoostDialog=async function(post,{apiGet,change,toast,showError}){
    box.append(a);
   }
  };
+ const showProfileGateModal=(msg,info)=>{
+  document.querySelectorAll('dialog.pf-gate-modal').forEach(d=>{try{d.close();}catch{}d.remove();});
+  const dlg=document.createElement('dialog');
+  dlg.className='opy-dialog live-dialog pf-gate-modal';
+  dlg.setAttribute('aria-label','Complete seu perfil');
+  const mk=(t,txt,cls)=>{const n=document.createElement(t);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n;};
+  const pct=Math.max(0,Math.min(100,Number(info?.percent||0)));
+  const min=Number(info?.minPercent||80);
+  dlg.append(mk('h2','Complete seu perfil para continuar'));
+  const bar=mk('div',undefined,'pf-gate-bar');const fill=mk('span');fill.style.width=pct+'%';bar.append(fill);
+  dlg.append(mk('p',`Seu perfil está em ${pct}% (mínimo ${min}%).`,'pf-gate-missing'),bar,mk('p',msg||'Preencha pelo menos 80% do seu perfil (com foto e apresentação) para liberar postagens, páginas, blogs, impulsionamentos e planos.','set-desc'));
+  if(Array.isArray(info?.missing)&&info.missing.length){
+   dlg.append(mk('p','Falta preencher: '+info.missing.join(' · '),'pf-gate-missing'));
+  }
+  const row=mk('div',undefined,'adm-dialog-actions');
+  const go=mk('a','Completar meu perfil agora','opy-primary pf-gate-cta');go.href='/conta/';
+  const cl=mk('button','Fechar','preview-secondary');cl.type='button';cl.onclick=()=>dlg.close();
+  row.append(go,cl);
+  dlg.append(row);
+  dlg.addEventListener('close',()=>dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+ };
+ if(typeof window.fetch==='function'&&!window.__opyProfileGateFetch){
+  window.__opyProfileGateFetch=true;
+  const origFetch=window.fetch.bind(window);
+  window.fetch=async (...args)=>{
+   const res=await origFetch(...args);
+   try{
+    if(res&&res.status===403){
+     const url=typeof args[0]==='string'?args[0]:(args[0]?.url||'');
+     if(url.includes('/api/community')){
+      const data=await res.clone().json().catch(()=>null);
+      if(data?.code==='PROFILE_INCOMPLETE')showProfileGateModal(data.error,data.profileCompleteness);
+     }
+    }
+   }catch{}
+   return res;
+  };
+ }
  const start=()=>{
   renderProfileGateBanner();
   setInterval(renderProfileGateBanner,1800);

@@ -89,5 +89,23 @@ export function assertProfileCompleteForAction(account, action, env = process.en
   err.status = 403;
   err.code = 'PROFILE_INCOMPLETE';
   err.profileCompleteness = info;
+  err.extra = { code: 'PROFILE_INCOMPLETE', profileCompleteness: info, action };
   throw err;
+}
+
+export function profileGateNotification(account, env = process.env, now = Date.now()) {
+  if (!account || !profileGateEnabled(env)) return null;
+  if (['admin', 'moderator'].includes(roleOf(account))) return null;
+  const info = profileCompleteness(account);
+  if (info.complete) return null;
+  return {
+    id: `profile-incomplete:${info.percent}`,
+    kind: 'platform',
+    destination_type: 'account',
+    destination_id: 'perfil',
+    text: `Você ainda não consegue postar ou criar recursos porque seu perfil está em ${info.percent}% (mínimo ${info.minPercent}%).`,
+    preview: `Falta preencher: ${info.missing.join(', ')}. Toque para completar seu perfil.`,
+    href: '/conta/',
+    createdAt: now
+  };
 }
