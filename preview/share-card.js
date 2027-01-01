@@ -42,15 +42,53 @@ const THEMES = {
   }
 };
 
-function loadImage(src) {
+function decodeImg(src, useCors = false) {
   return new Promise(resolve => {
     if (!src) return resolve(null);
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
+    if (useCors) img.crossOrigin = 'anonymous';
+    img.onload = async () => {
+      try { if (typeof img.decode === 'function') await img.decode(); } catch {}
+      resolve(img.naturalWidth > 0 && img.naturalHeight > 0 ? img : null);
+    };
     img.onerror = () => resolve(null);
     img.src = src;
   });
+}
+
+async function loadImage(src) {
+  if (!src || /^data:image\/svg\+xml/i.test(src)) return null;
+  if (/^(data:|blob:)/i.test(src)) return decodeImg(src, false);
+  let sameOrigin = false;
+  try {
+    const u = new URL(src, location.href);
+    sameOrigin = u.origin === location.origin;
+  } catch {
+    sameOrigin = src.startsWith('/');
+  }
+  if (sameOrigin && typeof fetch === 'function') {
+    try {
+      const res = await fetch(src, { credentials: 'same-origin' });
+      if (res.ok) {
+        const blob = await res.blob();
+        if (blob && blob.size > 0 && (!blob.type || /^image\//i.test(blob.type))) {
+          const objUrl = URL.createObjectURL(blob);
+          const img = await decodeImg(objUrl, false);
+          if (img) { img._opyObjUrl = objUrl; return img; }
+          URL.revokeObjectURL(objUrl);
+        }
+      }
+    } catch {}
+    return decodeImg(src, false);
+  }
+  return decodeImg(src, true);
+}
+
+function releaseLoadedImage(img) {
+  if (img && img._opyObjUrl) {
+    try { URL.revokeObjectURL(img._opyObjUrl); } catch {}
+    delete img._opyObjUrl;
+  }
 }
 
 function captureVideoFrame(videoEl) {
@@ -161,6 +199,7 @@ async function renderShareCanvas(post, themeKey = 'light') {
     loadImage(post.repost?.photoUrl || '')
   ]);
   const logoImg = logoPrimary || await loadImage(LOGO_FALLBACK_URL);
+  try {
 
   const measureCanvas = document.createElement('canvas');
   const mctx = measureCanvas.getContext('2d');
@@ -566,6 +605,13 @@ async function renderShareCanvas(post, themeKey = 'light') {
   ctx.fillText('https://etnias.site', W - PAD, footY);
 
   return canvas;
+  } finally {
+    releaseLoadedImage(logoPrimary);
+    if (logoImg !== logoPrimary) releaseLoadedImage(logoImg);
+    releaseLoadedImage(avatarImg);
+    releaseLoadedImage(photoImg);
+    releaseLoadedImage(repostPhotoImg);
+  }
 }
 
 function firstPhotoFromPostObj(p) {
@@ -600,11 +646,15 @@ function extractPostFromCard(card) {
   const domBgColor = copyEl?.dataset?.bgColor || '';
   const domFeeling = (card?.querySelector(':scope > .post-feeling')?.textContent || '').trim();
 
-  // Mídia direta do card (ignorando mídia dentro do repost)
+  // Mídia direta do card (ignorando mídia dentro do repost e placeholders SVG vazios)
+  const validImgSrc = im => {
+    const s = im?.currentSrc || im?.getAttribute?.('src') || im?.src || '';
+    return s && !/^data:image\/svg\+xml/i.test(s) ? s : '';
+  };
   const mediaImgs = [...(card?.querySelectorAll('.post-media img, .post-carousel img, .preview-media img') || [])]
-    .filter(im => !im.closest('.post-repost-card') && im.src);
+    .filter(im => !im.closest('.post-repost-card') && validImgSrc(im));
   const videoEl = [...(card?.querySelectorAll('video') || [])].find(v => !v.closest('.post-repost-card')) || null;
-  const domPhoto = mediaImgs[0]?.src || videoEl?.poster || captureVideoFrame(videoEl) || '';
+  const domPhoto = validImgSrc(mediaImgs[0]) || videoEl?.poster || captureVideoFrame(videoEl) || '';
   const domExtraPhotos = Math.max(0, mediaImgs.length - 1);
 
   if (p) {
