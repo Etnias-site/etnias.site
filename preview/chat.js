@@ -123,14 +123,14 @@ function setUploadProgress(pct, label, tone='') {
 function syncMobileView() {
  const ws=$('#chat-workspace');
  if(ws&&ws.dataset)ws.dataset.mobileView=key?'thread':'list';
- document.body.classList.toggle('opy-chat-thread',!!key);
+ document.body?.classList?.toggle('opy-chat-thread',!!key);
  fitMessenger();
 }
 function fitMessenger() {
  const m=document.querySelector('#chat-workspace .chat-messenger');if(!m?.getBoundingClientRect||typeof innerWidth!=='number')return;
  if(innerWidth>700){m.style.height='';m.style.minHeight='';return;}
  const bar=document.querySelector('.opy-bottom'),barH=bar&&getComputedStyle(bar).display!=='none'?bar.getBoundingClientRect().height:0;
- const vv=window.visualViewport,full=vv?Math.min(vv.height,innerHeight):innerHeight,tight=innerHeight-full>160||document.body.classList.contains('opy-keyboard-open')||document.activeElement?.id==='chat-text';
+ const vv=window.visualViewport,full=vv?Math.min(vv.height,innerHeight):innerHeight,tight=innerHeight-full>160||!!document.body?.classList?.contains('opy-keyboard-open')||document.activeElement?.id==='chat-text';
  m.style.minHeight=tight?'0':'';
  const top=Math.max(0,m.getBoundingClientRect().top);
  m.style.height=Math.max(tight?180:320,Math.floor(full-top-barH-(tight?4:12)))+'px';
@@ -331,7 +331,7 @@ function grow() {
  }else if(atEnd&&t.scrollHeight>t.clientHeight){
   t.scrollTop=t.scrollHeight;
  }
- if(atEnd)requestAnimationFrame(()=>{t.scrollTop=t.scrollHeight;keepLogPinned();});
+ if(atEnd&&typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{t.scrollTop=t.scrollHeight;keepLogPinned();});
  lastChatLen=len;
 }
 
@@ -1190,12 +1190,12 @@ $('#chat-text').addEventListener('input',()=>{
 });
 $('#chat-text').addEventListener('click',checkMentionTrigger);
 $('#chat-text').addEventListener('focus',()=>{
- document.body.classList.add('opy-keyboard-open');
+ document.body?.classList?.add('opy-keyboard-open');
  fitMessenger();grow();keepLogPinned();
  setTimeout(()=>{fitMessenger();grow();keepLogPinned();},180);
 });
 $('#chat-text').addEventListener('blur',()=>{
- setTimeout(()=>{if(document.activeElement?.id!=='chat-text'){document.body.classList.remove('opy-keyboard-open');fitMessenger();}},120);
+ setTimeout(()=>{if(document.activeElement?.id!=='chat-text'){document.body?.classList?.remove('opy-keyboard-open');fitMessenger();}},120);
 });
 $('#chat-text').addEventListener('keydown',e=>{
  if(mentionCandidates.length){
