@@ -96,6 +96,40 @@ const OBLIGATION_ACCOUNT_BY_MODULE = {
   fotografos: 'acc_vendedores_pagar'
 };
 
+function parseRowMeta(row) {
+  try { return JSON.parse(row?.metadata_json || row?.metadata || '{}') || {}; } catch { return {}; }
+}
+
+function destinationAccountForRow(row) {
+  const meta = parseRowMeta(row);
+  if (meta.kind === 'wallet_topup') return 'acc_carteira_usuarios';
+  if (
+    meta.kind === 'doacao_etnias' ||
+    meta.kind === 'donation' ||
+    (row?.module === 'coleta' && (
+      meta.isInstitutional ||
+      meta.target === 'etnias' ||
+      ['doar-etnias', 'etnias-doacao', 'doacao-etnias'].includes(String(row?.reference_id || ''))
+    ))
+  ) {
+    return 'acc_doacoes_etnias';
+  }
+  return OBLIGATION_ACCOUNT_BY_MODULE[row?.module] || 'acc_receita_propria';
+}
+
+function destinationLabelForRow(row) {
+  const acc = destinationAccountForRow(row);
+  const meta = parseRowMeta(row);
+  if (acc === 'acc_carteira_usuarios') return 'Carteira do usuário';
+  if (acc === 'acc_doacoes_etnias') return 'Doação ao Etnias';
+  if (acc === 'acc_projetos_destinar') return 'Coleta / Projeto';
+  if (acc === 'acc_vendedores_pagar') return row?.module === 'fotografos' ? 'Fotógrafo (repasse)' : 'Vendedor (Mercado)';
+  if (acc === 'acc_eventos_repassar') return 'Evento (organizador)';
+  if (meta.kind === 'plan' || meta.planId) return 'Planos / Verificação Etnias';
+  if (meta.kind === 'boost' || meta.boostId) return 'Impulsionamento Etnias';
+  return 'Serviços / Receita própria Etnias';
+}
+
 const ALLOWED_RECEIPT_MIMES = new Map([
   ['image/png', '.png'],
   ['image/jpeg', '.jpg'],
@@ -877,8 +911,9 @@ export function confirmPayment({
       WHERE payment_id = ? AND review_status IN ('pending','under_review')
     `).run(actor.id, now, row.id);
 
-    // Partidas dobradas (§5.4, §9): Débito no Banco Central = Crédito Obrigação/Receita + Crédito Comissão
-    const destAccount = OBLIGATION_ACCOUNT_BY_MODULE[row.module] || 'acc_receita_propria';
+    // Partidas dobradas (§5.4, §9): Débito no Banco Central = Crédito Obrigação/Carteira/Receita + Crédito Comissão
+    const destAccount = destinationAccountForRow(row);
+    const destLabel = destinationLabelForRow(row);
     const entries = [
       {
         accountId: 'acc_banco_central',
@@ -886,7 +921,7 @@ export function confirmPayment({
         amount: row.gross_amount,
         module: 'geral',
         referenceId: row.reference_id,
-        description: `Recebimento confirmado ${row.transaction_code} (${MODULE_LABELS[row.module]}) · extrato ${bankRef}`
+        description: `Recebimento confirmado ${row.transaction_code} (${destLabel}) · extrato ${bankRef}`
       }
     ];
     if (row.net_amount > 0) {
@@ -894,11 +929,9 @@ export function confirmPayment({
         accountId: destAccount,
         entryType: 'credit',
         amount: row.net_amount,
-        module: row.module,
+        module: destAccount === 'acc_carteira_usuarios' ? 'geral' : row.module,
         referenceId: row.reference_id,
-        description: row.module === 'servicos'
-          ? `Receita própria confirmada ${row.transaction_code}`
-          : `Valor líquido destinado (${MODULE_LABELS[row.module]}) · ${row.transaction_code}`
+        description: `${destLabel} · ${row.transaction_code}`
       });
     }
     if (row.commission_amount > 0) {
@@ -1019,14 +1052,16 @@ export function payWithWallet({ baseDir, state, actor, paymentId, now = Date.now
       WHERE id = ?
     `).run(refCode, now, now, row.id);
 
-    const obligationAcc = OBLIGATION_ACCOUNT_BY_MODULE[row.module] || 'acc_receita_propria';
+    const obligationAcc = destinationAccountForRow(row);
+    const destLabel = destinationLabelForRow(row);
+    // O dinheiro já entrou no Banco Central na recarga: aqui sai do passivo Carteiras (2006) para o destino real sem duplicar o Banco Central.
     const entries = [
       {
-        accountId: 'acc_banco_central',
+        accountId: 'acc_carteira_usuarios',
         entryType: 'debit',
         amount: row.gross_amount,
-        module: row.module,
-        description: `Liquidação via Carteira Etnias · ${row.transaction_code}`
+        module: 'geral',
+        description: `Uso de saldo da Carteira Etnias (${destLabel}) · ${row.transaction_code}`
       }
     ];
     if (row.net_amount > 0) {
@@ -1035,7 +1070,7 @@ export function payWithWallet({ baseDir, state, actor, paymentId, now = Date.now
         entryType: 'credit',
         amount: row.net_amount,
         module: row.module,
-        description: `Split vendedor (${100 - (row.commission_rate_bps || 0) / 100}%) · ${row.transaction_code}`
+        description: `${destLabel} (${100 - (row.commission_rate_bps || 0) / 100}%) · ${row.transaction_code}`
       });
     }
     if (row.commission_amount > 0) {
@@ -1233,10 +1268,11 @@ export function refundPayment({ baseDir, state, actor, paymentId, justification,
     db.prepare(`UPDATE payments SET status = 'refunded', refunded_at = ?, updated_at = ? WHERE id = ?`).run(now, now, row.id);
 
     // Estorno exato por partidas dobradas (§5.4, §7) — nunca exclui lançamentos anteriores!
-    const destAccount = OBLIGATION_ACCOUNT_BY_MODULE[row.module] || 'acc_receita_propria';
+    const destAccount = destinationAccountForRow(row);
+    const refundSourceAccount = row.payment_method === 'wallet' ? 'acc_carteira_usuarios' : 'acc_banco_central';
     const entries = [
       {
-        accountId: 'acc_banco_central',
+        accountId: refundSourceAccount,
         entryType: 'credit',
         amount: row.gross_amount,
         module: 'geral',
@@ -1249,9 +1285,9 @@ export function refundPayment({ baseDir, state, actor, paymentId, justification,
         accountId: destAccount,
         entryType: 'debit',
         amount: row.net_amount,
-        module: row.module,
+        module: destAccount === 'acc_carteira_usuarios' ? 'geral' : row.module,
         referenceId: row.reference_id,
-        description: `Estorno obrigação/receita (${MODULE_LABELS[row.module]}) · ${row.transaction_code}`
+        description: `Estorno (${destinationLabelForRow(row)}) · ${row.transaction_code}`
       });
     }
     if (row.commission_amount > 0) {
@@ -1285,15 +1321,26 @@ export function refundPayment({ baseDir, state, actor, paymentId, justification,
       now
     });
 
-    db.prepare(`
-      INSERT INTO bank_statement_entries (
-        id, entry_kind, direction, amount, bank_date, bank_ref, payment_id,
-        description, justification, resolved, created_by, created_at
-      ) VALUES (?, 'refund_outflow', 'out', ?, ?, ?, ?, ?, ?, 1, ?, ?)
-    `).run(
-      randomUUID(), row.gross_amount, new Date(now).toISOString().slice(0, 10), bankRef, row.id,
-      `Devolução ao pagador · ${row.transaction_code}`, just, actor.id, now
-    );
+    if (row.payment_method === 'wallet') {
+      creditWallet(state, row.user_id, row.gross_amount, {
+        description: `Estorno devolvido para a Carteira · ${row.transaction_code}`,
+        refType: 'refund',
+        refId: `refund:${row.id}`,
+        byId: actor.id,
+        byName: actor.name || '',
+        now
+      });
+    } else {
+      db.prepare(`
+        INSERT INTO bank_statement_entries (
+          id, entry_kind, direction, amount, bank_date, bank_ref, payment_id,
+          description, justification, resolved, created_by, created_at
+        ) VALUES (?, 'refund_outflow', 'out', ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      `).run(
+        randomUUID(), row.gross_amount, new Date(now).toISOString().slice(0, 10), bankRef, row.id,
+        `Devolução ao pagador · ${row.transaction_code}`, just, actor.id, now
+      );
+    }
 
     writeAudit(db, {
       adminId: actor.id,
@@ -2086,6 +2133,97 @@ export function paymentsAdminView({ baseDir, state, actor, env = process.env }) 
     };
   }
 
+  const balanceSumOf = ids => balances
+    .filter(b => ids.includes(b.account_id))
+    .reduce((s, b) => s + Number(b.available_amount) + Number(b.reserved_amount), 0);
+
+  const walletsMap = state?.wallets && typeof state.wallets === 'object' ? state.wallets : {};
+  const accById = new Map((state?.accounts || []).map(a => [a.id, a]));
+  const walletsList = Object.entries(walletsMap)
+    .map(([userId, w]) => {
+      const entries = Array.isArray(w?.entries) ? w.entries : [];
+      const balanceCents = Math.max(0, Math.round(Number(w?.balanceCents) || 0));
+      const totalCreditedCents = entries.filter(e => e.type === 'credit').reduce((s, e) => s + (Number(e.amountCents) || 0), 0);
+      const totalDebitedCents = entries.filter(e => e.type === 'debit').reduce((s, e) => s + (Number(e.amountCents) || 0), 0);
+      const person = accById.get(userId);
+      return {
+        userId,
+        name: person?.name || `Usuário ${String(userId).slice(0, 8)}`,
+        username: person?.username || '',
+        balanceCents,
+        balanceFormatted: formatBRL(balanceCents),
+        totalCreditedCents,
+        totalDebitedCents,
+        entriesCount: entries.length,
+        lastAt: entries[0]?.at || 0,
+        recentEntries: entries.slice(0, 20).map(e => ({
+          id: e.id,
+          type: e.type,
+          amountCents: Number(e.amountCents) || 0,
+          amountFormatted: e.amountFormatted || formatBRL(e.amountCents),
+          balanceAfterFormatted: formatBRL(e.balanceAfterCents),
+          description: e.description || '',
+          refType: e.refType || '',
+          at: e.at || 0
+        }))
+      };
+    })
+    .filter(w => w.balanceCents > 0 || w.entriesCount > 0)
+    .sort((a, b) => b.balanceCents - a.balanceCents || b.lastAt - a.lastAt);
+
+  const walletsTotalCents = walletsList.reduce((s, w) => s + w.balanceCents, 0);
+  const walletsLedgerCents = balanceSumOf(['acc_carteira_usuarios']);
+  const donationsTotalCents = balanceSumOf(['acc_doacoes_etnias']);
+  const thirdPartyObligationsCents = balanceSumOf(['acc_vendedores_pagar', 'acc_projetos_destinar', 'acc_eventos_repassar', 'acc_fretes_pagar', 'acc_carteira_usuarios']);
+  const platformRevenueCents = balanceSumOf(['acc_receita_propria', 'acc_comissoes', 'acc_doacoes_etnias']);
+
+  const moneyControl = {
+    bankBalanceCents: recon.ledgerBankBalance,
+    walletsTotalCents,
+    walletsLedgerCents,
+    walletsCount: walletsList.filter(w => w.balanceCents > 0).length,
+    thirdPartyTotalCents: thirdPartyObligationsCents,
+    etniasOwnRevenueCents: platformRevenueCents,
+    donationsTotalCents,
+    breakdown: [
+      { id: 'acc_carteira_usuarios', code: '2006', label: 'Carteiras dos usuários (saldo parado)', owner: 'usuarios', ownerLabel: 'Usuários', cents: walletsLedgerCents, formatted: formatBRL(walletsLedgerCents), note: 'Saldo recarregado que ainda pertence aos usuários.' },
+      { id: 'acc_vendedores_pagar', code: '2001', label: 'Vendedores (Mercado & Fotógrafos)', owner: 'terceiros', ownerLabel: 'Terceiros (repasse)', cents: balanceSumOf(['acc_vendedores_pagar']), formatted: formatBRL(balanceSumOf(['acc_vendedores_pagar'])), note: 'Líquido de vendas a repassar aos vendedores.' },
+      { id: 'acc_projetos_destinar', code: '2002', label: 'Coletas / Projetos de terceiros', owner: 'terceiros', ownerLabel: 'Terceiros (repasse)', cents: balanceSumOf(['acc_projetos_destinar']), formatted: formatBRL(balanceSumOf(['acc_projetos_destinar'])), note: 'Contribuições destinadas a campanhas de Coleta.' },
+      { id: 'acc_eventos_repassar', code: '2003', label: 'Eventos (organizadores)', owner: 'terceiros', ownerLabel: 'Terceiros (repasse)', cents: balanceSumOf(['acc_eventos_repassar']), formatted: formatBRL(balanceSumOf(['acc_eventos_repassar'])), note: 'Inscrições pagas a repassar aos organizadores.' },
+      { id: 'acc_fretes_pagar', code: '2005', label: 'Fretes a liquidar (Entregas)', owner: 'terceiros', ownerLabel: 'Terceiros (frete)', cents: balanceSumOf(['acc_fretes_pagar']), formatted: formatBRL(balanceSumOf(['acc_fretes_pagar'])), note: 'Frete reservado para etiquetas de envio.' },
+      { id: 'acc_doacoes_etnias', code: '3003', label: 'Doações ao Etnias', owner: 'etnias', ownerLabel: 'Administração Etnias', cents: donationsTotalCents, formatted: formatBRL(donationsTotalCents), note: 'Doações institucionais destinadas ao Etnias.' },
+      { id: 'acc_receita_propria', code: '3001', label: 'Receita própria (Planos, Impulsos e Serviços)', owner: 'etnias', ownerLabel: 'Administração Etnias', cents: balanceSumOf(['acc_receita_propria']), formatted: formatBRL(balanceSumOf(['acc_receita_propria'])), note: 'Planos, verificação, impulsos e serviços próprios.' },
+      { id: 'acc_comissoes', code: '3002', label: 'Comissões da plataforma', owner: 'etnias', ownerLabel: 'Administração Etnias', cents: balanceSumOf(['acc_comissoes']), formatted: formatBRL(balanceSumOf(['acc_comissoes'])), note: 'Percentual retido nas intermediações do Mercado.' }
+    ],
+    wallets: walletsList,
+    recentFlows: allPayments
+      .filter(r => ['confirmed', 'refunded'].includes(r.status))
+      .slice(0, 80)
+      .map(r => {
+        const destAcc = destinationAccountForRow(r);
+        const payer = accById.get(r.user_id);
+        const ben = r.beneficiary_id ? accById.get(r.beneficiary_id) : null;
+        return {
+          id: r.id,
+          transactionCode: r.transaction_code,
+          createdAt: r.confirmed_at || r.created_at,
+          userName: payer?.name || `Usuário ${String(r.user_id).slice(0, 8)}`,
+          beneficiaryName: ben?.name || (destAcc === 'acc_carteira_usuarios' ? (payer?.name || 'Carteira do usuário') : 'Etnias Tecnologia'),
+          sourceKind: r.payment_method === 'wallet' ? 'wallet' : 'bank',
+          sourceLabel: r.payment_method === 'wallet' ? 'Saldo da Carteira' : 'Pix / Banco Central',
+          destinationAccount: destAcc,
+          destinationLabel: destinationLabelForRow(r),
+          description: r.description || '',
+          grossCents: r.gross_amount,
+          grossFormatted: formatBRL(r.gross_amount),
+          commissionFormatted: formatBRL(r.commission_amount),
+          netFormatted: formatBRL(r.net_amount),
+          status: r.status,
+          statusLabel: STATUS_LABELS[r.status] || r.status
+        };
+      })
+  };
+
   const confirmedRows = allPayments.filter(r => r.status === 'confirmed');
   const pendingRows = allPayments.filter(r => ['pending', 'proof_submitted', 'under_review'].includes(r.status));
   const kpis = {
@@ -2095,8 +2233,10 @@ export function paymentsAdminView({ baseDir, state, actor, env = process.env }) 
     totalPendingCount: pendingRows.length,
     proofsPendingCount: receipts.filter(r => ['pending', 'under_review'].includes(r.reviewStatus)).length,
     centralBankBalanceCents: recon.ledgerBankBalance,
-    thirdPartyObligationsCents: balances.filter(b => ['acc_vendedores_pagar', 'acc_projetos_destinar', 'acc_eventos_repassar'].includes(b.account_id)).reduce((s, b) => s + Number(b.available_amount) + Number(b.reserved_amount), 0),
-    platformRevenueCents: balances.filter(b => ['acc_receita_propria', 'acc_comissoes'].includes(b.account_id)).reduce((s, b) => s + Number(b.available_amount), 0),
+    thirdPartyObligationsCents,
+    platformRevenueCents,
+    walletsTotalCents,
+    donationsTotalCents,
     commissionsTotalCents: confirmedRows.reduce((s, r) => s + r.commission_amount, 0),
     payoutsPendingCount: payouts.filter(p => ['requested', 'approved'].includes(p.status)).length,
     payoutsPaidCents: payouts.filter(p => p.status === 'paid').reduce((s, p) => s + p.amount, 0),
@@ -2122,6 +2262,7 @@ export function paymentsAdminView({ baseDir, state, actor, env = process.env }) 
       settings: hasPermission(state, actor, 'payments_settings', env)
     },
     kpis,
+    moneyControl,
     byModule,
     payments: formattedPayments,
     receipts,

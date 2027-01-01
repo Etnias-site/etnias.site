@@ -5,24 +5,26 @@ let subTab = 'visao';
 let txFilterMod = '';
 let txFilterStatus = '';
 let txSearch = '';
+let flowFilterDest = '';
 
 const SUB_TABS = [
   ['visao', '1. Visão geral'],
-  ['transacoes', '2. Transações'],
-  ['pendentes', '3. Pendentes'],
-  ['conferencia', '4. Conferência Pix'],
-  ['comprovantes', '5. Comprovantes'],
-  ['mercado', '6. Mercado'],
-  ['coleta', '7. Coleta'],
-  ['servicos', '8. Serviços'],
-  ['eventos', '9. Eventos'],
-  ['comissoes', '10. Comissões'],
-  ['repasses', '11. Repasses'],
-  ['conciliacao', '12. Conciliação'],
-  ['livro', '13. Livro financeiro'],
-  ['relatorios', '14. Relatórios'],
-  ['auditoria', '15. Auditoria'],
-  ['configuracoes', '16. Configurações']
+  ['destino', '2. Destino & Carteiras'],
+  ['transacoes', '3. Transações'],
+  ['pendentes', '4. Pendentes'],
+  ['conferencia', '5. Conferência Pix'],
+  ['comprovantes', '6. Comprovantes'],
+  ['mercado', '7. Mercado'],
+  ['coleta', '8. Coleta'],
+  ['servicos', '9. Serviços'],
+  ['eventos', '10. Eventos'],
+  ['comissoes', '11. Comissões'],
+  ['repasses', '12. Repasses'],
+  ['conciliacao', '13. Conciliação'],
+  ['livro', '14. Livro financeiro'],
+  ['relatorios', '15. Relatórios'],
+  ['auditoria', '16. Auditoria'],
+  ['configuracoes', '17. Configurações']
 ];
 
 const fmtBRL = c => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((Number(c) || 0) / 100);
@@ -201,6 +203,30 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
     );
     body.append(grid);
 
+    const mc = pay.moneyControl;
+    if (mc) {
+      const destCard = el('section', undefined, 'adm-card');
+      const dHead = el('div', undefined, 'pay-card-head');
+      dHead.append(
+        el('h3', 'Para onde foi o dinheiro (Controle da Administração)'),
+        btn('Abrir Destino & Carteiras →', () => { subTab = 'destino'; render(); }, 'is-primary')
+      );
+      destCard.append(
+        dHead,
+        el('p', `Banco Central: ${fmtBRL(mc.bankBalanceCents)} · Saldo em Carteiras de Usuários: ${fmtBRL(mc.walletsLedgerCents)} (${mc.walletsCount} conta(s)) · Terceiros + Carteiras: ${fmtBRL(mc.thirdPartyTotalCents)} · Receita livre do Etnias (Planos, Comissões e Doações): ${fmtBRL(mc.etniasOwnRevenueCents)}.`, 'adm-muted'),
+        table(
+          ['Conta', 'Destinação', 'Pertence a', 'Saldo atual'],
+          mc.breakdown.map(b => [
+            el('code', b.code),
+            b.label,
+            pill(b.ownerLabel, b.owner === 'etnias' ? 'is-ok' : b.owner === 'usuarios' ? 'is-warn' : 'is-muted'),
+            b.formatted
+          ])
+        )
+      );
+      body.append(destCard);
+    }
+
     const modCard = el('section', undefined, 'adm-card');
     modCard.append(el('h3', 'Separação financeira por módulo do ecossistema OPY'));
     modCard.append(table(
@@ -211,6 +237,114 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
       ])
     ));
     body.append(modCard);
+  }
+
+  // 2. DESTINO DO DINHEIRO & CARTEIRAS DOS USUÁRIOS
+  else if (subTab === 'destino') {
+    const mc = pay.moneyControl || { bankBalanceCents: 0, walletsTotalCents: 0, walletsLedgerCents: 0, walletsCount: 0, thirdPartyTotalCents: 0, etniasOwnRevenueCents: 0, donationsTotalCents: 0, breakdown: [], wallets: [], recentFlows: [] };
+    const grid = el('div', undefined, 'adm-kpis');
+    grid.append(
+      kpi('Banco Central (1001)', fmtBRL(mc.bankBalanceCents), 'Total real em conta da Etnias'),
+      kpi('Carteiras de Usuários (2006)', fmtBRL(mc.walletsLedgerCents), `${mc.walletsCount} usuário(s) com saldo (soma carteiras: ${fmtBRL(mc.walletsTotalCents)})`),
+      kpi('Obrigações Terceiros + Carteiras', fmtBRL(mc.thirdPartyTotalCents), 'Dinheiro que NÃO é receita livre do Etnias'),
+      kpi('Receita Livre do Etnias', fmtBRL(mc.etniasOwnRevenueCents), `Inclui Doações ao Etnias: ${fmtBRL(mc.donationsTotalCents)}`)
+    );
+    body.append(grid);
+
+    const mapCard = el('section', undefined, 'adm-card');
+    mapCard.append(
+      el('h3', 'Mapa contábil: para onde cada valor foi apontado'),
+      el('p', 'Separa o que pertence aos usuários (Carteira), o que é de terceiros (Vendedores, Coletas, Eventos, Fretes) e o que é receita própria ou doação da administração do Etnias.', 'adm-muted'),
+      table(
+        ['Conta', 'Destino', 'Pertence a', 'Saldo', 'Explicação'],
+        mc.breakdown.map(b => [
+          el('code', b.code),
+          b.label,
+          pill(b.ownerLabel, b.owner === 'etnias' ? 'is-ok' : b.owner === 'usuarios' ? 'is-warn' : 'is-muted'),
+          b.formatted,
+          b.note
+        ])
+      )
+    );
+    body.append(mapCard);
+
+    const openWalletModal = w => {
+      const d = el('dialog', undefined, 'adm-dialog org-modal');
+      const box = el('div', undefined, 'org-form');
+      box.append(
+        el('h3', `Extrato da Carteira · ${w.name}`),
+        el('p', `${w.username ? '@' + w.username + ' · ' : ''}Saldo atual: ${w.balanceFormatted} · Total recarregado: ${fmtBRL(w.totalCreditedCents)} · Total gasto: ${fmtBRL(w.totalDebitedCents)}`, 'adm-muted')
+      );
+      if (!w.recentEntries.length) box.append(el('p', 'Nenhuma movimentação registrada nesta carteira.', 'adm-empty'));
+      else box.append(table(
+        ['Data', 'Tipo', 'Valor', 'Saldo após', 'Descrição'],
+        w.recentEntries.map(e => [
+          fmtDate(e.at),
+          pill(e.type === 'credit' ? 'Entrada' : 'Saída', e.type === 'credit' ? 'is-ok' : 'is-warn'),
+          e.amountFormatted,
+          e.balanceAfterFormatted,
+          e.description
+        ])
+      ));
+      const foot = el('div', undefined, 'org-form-foot');
+      const closeBtn = el('button', 'Fechar', 'adm-btn is-primary');
+      closeBtn.type = 'button';
+      closeBtn.onclick = () => d.close();
+      foot.append(closeBtn);
+      box.append(foot);
+      d.append(box);
+      document.body.append(d);
+      d.addEventListener('close', () => d.remove());
+      d.showModal();
+    };
+
+    const wCard = el('section', undefined, 'adm-card');
+    wCard.append(el('h3', `Carteiras dos usuários (${mc.wallets.length})`));
+    if (!mc.wallets.length) wCard.append(el('p', 'Nenhum usuário possui saldo ou movimentação na Carteira Etnias ainda.', 'adm-empty'));
+    else wCard.append(table(
+      ['Usuário', 'Saldo atual', 'Total recarregado', 'Total gasto', 'Última movimentação', 'Ações'],
+      mc.wallets.map(w => [
+        w.username ? `${w.name} (@${w.username})` : w.name,
+        w.balanceFormatted,
+        fmtBRL(w.totalCreditedCents),
+        fmtBRL(w.totalDebitedCents),
+        w.lastAt ? fmtDate(w.lastAt) : '—',
+        btn('Ver extrato', () => openWalletModal(w))
+      ])
+    ));
+    body.append(wCard);
+
+    const fCard = el('section', undefined, 'adm-card');
+    const fBar = el('div', undefined, 'pay-filter-bar');
+    const dSel = el('select');
+    [
+      ['', 'Todos os destinos'],
+      ['acc_carteira_usuarios', 'Carteira do usuário'],
+      ['acc_doacoes_etnias', 'Doação ao Etnias'],
+      ['acc_projetos_destinar', 'Coleta / Projeto'],
+      ['acc_vendedores_pagar', 'Vendedor / Mercado'],
+      ['acc_eventos_repassar', 'Eventos'],
+      ['acc_receita_propria', 'Planos / Impulsos / Serviços']
+    ].forEach(([v, l]) => { const o = el('option', l); o.value = v; dSel.append(o); });
+    dSel.value = flowFilterDest;
+    dSel.onchange = () => { flowFilterDest = dSel.value; render(); };
+    fBar.append(dSel);
+    const flows = mc.recentFlows.filter(f => !flowFilterDest || f.destinationAccount === flowFilterDest);
+    fCard.append(el('h3', `Rastreamento Origem → Destino (${flows.length})`), fBar);
+    if (!flows.length) fCard.append(el('p', 'Nenhuma movimentação confirmada neste recorte ainda.', 'adm-empty'));
+    else fCard.append(table(
+      ['Data', 'Código', 'Pagador', 'Origem', 'Destino apontado', 'Bruto / Com. / Líq.', 'Status'],
+      flows.map(f => [
+        fmtDate(f.createdAt),
+        el('code', f.transactionCode),
+        f.userName,
+        pill(f.sourceLabel, f.sourceKind === 'wallet' ? 'is-warn' : 'is-ok'),
+        `${f.destinationLabel} · ${f.beneficiaryName}`,
+        `${f.grossFormatted} · ${f.commissionFormatted} · ${f.netFormatted}`,
+        pill(f.statusLabel, statusTone(f.status))
+      ])
+    ));
+    body.append(fCard);
   }
 
   // 2. TRANSAÇÕES
