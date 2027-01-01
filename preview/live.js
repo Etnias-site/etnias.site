@@ -158,7 +158,7 @@ async function endLive(){
  s.pc?.close();S.liveSession=null;stopComposite();stopCamera();liveUi('idle');
  const status=$('#live-status');status.textContent='Encerrando a transmissão…';$('#live-host-chat').replaceChildren();$('#live-requests').replaceChildren();
  for(let attempt=0;attempt<3;attempt++){
-  try{await change({action:'live_stop',postId:s.postId});status.textContent='Live encerrada. Ela será removida automaticamente em poucos minutos.';return;}
+  try{await change({action:'live_stop',postId:s.postId,discard:true});status.textContent='Live encerrada. O vídeo não fica salvo.';return;}
   catch(error){status.textContent=error.message+(attempt<2?' Tentando encerrar de novo…':' Abra a publicação no feed e exclua-a se continuar "ao vivo".');await new Promise(r=>setTimeout(r,3000));}
  }
 }
@@ -250,7 +250,7 @@ function bindLiveStudio(){
  const sendHost=async()=>{const input=$('#live-host-text');const copy=input.value.trim();if(!copy||!S.liveSession)return;input.value='';try{await liveApi({action:'live_chat',postId:S.liveSession.postId,text:copy});hostTick();}catch(err){showError(err.message);input.value=copy;}};
  if(window.OpyEmoji?.toggle){const t=$('#live-host-text');const [eb,ebox]=window.OpyEmoji.toggle(t);ebox.classList.add('live-emoji-box');t.after(eb,ebox);}
  $('#live-host-send').addEventListener('click',sendHost);$('#live-host-text').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendHost();}});
- window.addEventListener('pagehide',()=>{if(S.liveSession)fetch('/api/community',{method:'POST',keepalive:true,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'live_stop',postId:S.liveSession.postId})}).catch(()=>{});});
+ window.addEventListener('pagehide',()=>{if(S.liveSession)fetch('/api/community',{method:'POST',keepalive:true,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'live_stop',postId:S.liveSession.postId,discard:true})}).catch(()=>{});});
 }
 
 // ---------- Bate-papo (compartilhado por anfitrião e visualizador) ----------

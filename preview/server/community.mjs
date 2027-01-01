@@ -2686,9 +2686,14 @@ export default async function handler(req, res) {
         } catch (error) { console.error('push-bg:', error.message); }
       });
     }
-    // Gravação da live encerrada entra na publicação assim que o MediaMTX fecha o arquivo (ao parar, e nas escritas seguintes).
-    if (body.action === 'live_stop') await attachRecordings({ readState, transact }).catch(error => console.error('live:', error.message));
-    else attachRecordings({ readState, transact }).catch(error => console.error('live:', error.message));
+    // Gravação da live encerrada: quando discard=true, apaga imediatamente e agenda nova limpeza após o MediaMTX fechar o arquivo.
+    if (body.action === 'live_stop') {
+      await attachRecordings({ readState, transact }).catch(error => console.error('live:', error.message));
+      if (body.discard && process.env.OPY_LIVE_RECORDINGS_DIR && typeof body.postId === 'string' && /^[a-f0-9-]{36}$/.test(body.postId)) {
+        const recDir = join(process.env.OPY_LIVE_RECORDINGS_DIR, body.postId);
+        setTimeout(() => { rm(recDir, { recursive: true, force: true }).catch(() => {}); }, 8000).unref();
+      }
+    } else attachRecordings({ readState, transact }).catch(error => console.error('live:', error.message));
     for (const id of removedIds) await deleteMedia(id).catch(() => {});
     if (didRotateSession && rotatedSession) res.setHeader('Set-Cookie', cookieHeader(rotatedSession.token));
     const activeSessionId = didRotateSession && rotatedSession ? rotatedSession.session.id : session.id;
