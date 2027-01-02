@@ -68,7 +68,16 @@ export const DEFAULT_SETTINGS = [
   { name: 'card_credit_url', value: '', module: 'geral', sensitive: 0 },
   { name: 'card_debit_url', value: '', module: 'geral', sensitive: 0 },
   { name: 'card_instructions', value: 'Pague com Cartão de Crédito ou Débito pelo link oficial da Etnias Tecnologia e anexe o comprovante abaixo para confirmação rápida no Painel Admin.', module: 'geral', sensitive: 0 },
-  { name: 'payout_cycle_days', value: '1,15', module: 'geral', sensitive: 0 }
+  { name: 'payout_cycle_days', value: '1,15', module: 'geral', sensitive: 0 },
+  { name: 'mp_enabled', value: '0', module: 'geral', sensitive: 0 },
+  { name: 'mp_mode', value: 'sandbox', module: 'geral', sensitive: 0 },
+  { name: 'mp_account_label', value: '', module: 'geral', sensitive: 0 },
+  { name: 'mp_public_key', value: '', module: 'geral', sensitive: 0 },
+  { name: 'mp_access_token', value: '', module: 'geral', sensitive: 1 },
+  { name: 'mp_webhook_secret', value: '', module: 'geral', sensitive: 1 },
+  { name: 'mp_checkout_url', value: '', module: 'geral', sensitive: 0 },
+  { name: 'mp_modules', value: JSON.stringify({ mercado: true, carteira: true, planos: true, coleta: true, eventos: true }), module: 'geral', sensitive: 0 },
+  { name: 'mp_instructions', value: 'Pague com segurança pela conta oficial Mercado Pago / Mercado Livre da Etnias Tecnologia (Pix, cartão ou saldo Mercado Pago) e anexe o comprovante caso a confirmação automática ainda não esteja ativa.', module: 'geral', sensitive: 0 }
 ];
 
 const dbCache = new Map();

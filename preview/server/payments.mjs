@@ -1901,6 +1901,33 @@ export function savePaymentSettings({ baseDir, state, actor, body, ipAddress = '
     if (body.intlIban !== undefined) setSetting(db, { settingName: 'intl_iban', value: clean(String(body.intlIban), 64).toUpperCase(), module: 'geral', updatedBy: actor.id, now });
     if (body.intlBankName !== undefined) setSetting(db, { settingName: 'intl_bank_name', value: clean(String(body.intlBankName), 120), module: 'geral', updatedBy: actor.id, now });
     if (body.intlInstructions !== undefined) setSetting(db, { settingName: 'intl_instructions', value: clean(String(body.intlInstructions), 600), module: 'geral', updatedBy: actor.id, now });
+    if (body.mpEnabled !== undefined) setSetting(db, { settingName: 'mp_enabled', value: body.mpEnabled ? '1' : '0', module: 'geral', updatedBy: actor.id, now });
+    if (body.mpMode !== undefined) setSetting(db, { settingName: 'mp_mode', value: body.mpMode === 'production' ? 'production' : 'sandbox', module: 'geral', updatedBy: actor.id, now });
+    if (body.mpAccountLabel !== undefined) setSetting(db, { settingName: 'mp_account_label', value: clean(String(body.mpAccountLabel), 140), module: 'geral', updatedBy: actor.id, now });
+    if (body.mpPublicKey !== undefined) setSetting(db, { settingName: 'mp_public_key', value: clean(String(body.mpPublicKey), 180), module: 'geral', updatedBy: actor.id, now });
+    if (body.mpAccessToken !== undefined && String(body.mpAccessToken).trim() !== '' && !String(body.mpAccessToken).includes('•••')) {
+      setSetting(db, { settingName: 'mp_access_token', value: clean(String(body.mpAccessToken), 260), module: 'geral', isSensitive: true, updatedBy: actor.id, now });
+    }
+    if (body.mpWebhookSecret !== undefined && String(body.mpWebhookSecret).trim() !== '' && !String(body.mpWebhookSecret).includes('•••')) {
+      setSetting(db, { settingName: 'mp_webhook_secret', value: clean(String(body.mpWebhookSecret), 260), module: 'geral', isSensitive: true, updatedBy: actor.id, now });
+    }
+    if (body.mpCheckoutUrl !== undefined) setSetting(db, { settingName: 'mp_checkout_url', value: cleanHttpsUrl(body.mpCheckoutUrl, 'Link Mercado Pago / Mercado Livre'), module: 'geral', updatedBy: actor.id, now });
+    if (body.mpInstructions !== undefined) setSetting(db, { settingName: 'mp_instructions', value: clean(String(body.mpInstructions), 600), module: 'geral', updatedBy: actor.id, now });
+    if (body.mpModules && typeof body.mpModules === 'object') {
+      setSetting(db, {
+        settingName: 'mp_modules',
+        value: JSON.stringify({
+          mercado: body.mpModules.mercado !== false,
+          carteira: body.mpModules.carteira !== false,
+          planos: body.mpModules.planos !== false,
+          coleta: body.mpModules.coleta !== false,
+          eventos: body.mpModules.eventos !== false
+        }),
+        module: 'geral',
+        updatedBy: actor.id,
+        now
+      });
+    }
     if (body.displayInstructions !== undefined) setSetting(db, { settingName: 'display_instructions', value: clean(String(body.displayInstructions), 600), module: 'geral', updatedBy: actor.id, now });
     if (body.expirationHours !== undefined) {
       const h = Math.max(1, Math.min(720, Math.round(Number(body.expirationHours) || 48)));
@@ -1912,7 +1939,9 @@ export function savePaymentSettings({ baseDir, state, actor, body, ipAddress = '
         value: JSON.stringify({
           pix: body.methodsEnabled.pix !== false,
           transfer_manual: body.methodsEnabled.transfer_manual !== false,
-          international: body.methodsEnabled.international !== false
+          card: body.methodsEnabled.card !== false,
+          international: body.methodsEnabled.international !== false,
+          mercado_pago: !!body.methodsEnabled.mercado_pago
         }),
         module: 'geral',
         updatedBy: actor.id,
@@ -2116,6 +2145,7 @@ export function paymentsAdminView({ baseDir, state, actor, env = process.env }) 
   const recon = reconciliationSummary({ baseDir });
   const settings = readAllSettings(db, { revealSensitive: false });
   const pixConfigured = !!getSetting(db, 'pix_key', 'geral');
+  const mercadoPagoConfigured = !!(getSetting(db, 'mp_public_key', 'geral') || getSetting(db, 'mp_access_token', 'geral') || getSetting(db, 'mp_checkout_url', 'geral'));
 
   // KPIs 100% reais derivados do banco (§12)
   const byModule = {};
@@ -2247,6 +2277,7 @@ export function paymentsAdminView({ baseDir, state, actor, env = process.env }) 
   return {
     viewerId: actor.id,
     pixConfigured,
+    mercadoPagoConfigured,
     providerMode: getSetting(db, 'provider_mode', 'geral') || 'manual_pix_v1',
     perms: {
       view: hasPermission(state, actor, 'payments_view', env),
@@ -2419,6 +2450,28 @@ export function publicReceivingMethodsView({ baseDir }) {
         iban,
         bankName: intlBankName,
         instructions: intlInstructions
+      };
+    })(),
+    mercadoPago: (() => {
+      const enabled = getSetting(db, 'mp_enabled', 'geral') === '1' || !!methodsCfg.mercado_pago;
+      const mode = getSetting(db, 'mp_mode', 'geral') === 'production' ? 'production' : 'sandbox';
+      const accountLabel = getSetting(db, 'mp_account_label', 'geral') || '';
+      const publicKey = getSetting(db, 'mp_public_key', 'geral') || '';
+      const hasAccessToken = !!getSetting(db, 'mp_access_token', 'geral');
+      const checkoutUrl = getSetting(db, 'mp_checkout_url', 'geral') || '';
+      const mpInstructions = getSetting(db, 'mp_instructions', 'geral') || '';
+      let modules = { mercado: true, carteira: true, planos: true, coleta: true, eventos: true };
+      try { modules = { ...modules, ...JSON.parse(getSetting(db, 'mp_modules', 'geral') || '{}') }; } catch {}
+      return {
+        enabled,
+        configured: !!(publicKey || hasAccessToken || checkoutUrl),
+        hasApiCredentials: !!(publicKey && hasAccessToken),
+        mode,
+        accountLabel,
+        publicKey,
+        checkoutUrl,
+        modules,
+        instructions: mpInstructions
       };
     })()
   };
