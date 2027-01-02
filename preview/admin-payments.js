@@ -88,6 +88,7 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
   bHead.append(
     el('strong', 'Etnias Pagamentos 2.0 · Núcleo Financeiro Centralizado'),
     pill(pay.pixConfigured ? 'Pix central configurado' : 'Chave Pix pendente de configuração', pay.pixConfigured ? 'is-ok' : 'is-warn'),
+    pill(pay.mercadoPagoConfigured ? 'Mercado Pago / ML configurado' : 'Mercado Pago / ML não configurado', pay.mercadoPagoConfigured ? 'is-ok' : 'is-muted'),
     pill(pay.trialBalance?.balanced ? 'Partidas dobradas: equilibrado' : 'Atenção: verificar balancete', pay.trialBalance?.balanced ? 'is-ok' : 'is-danger'),
     pill(`Modo: ${pay.providerMode} (confirmação manual)`, 'is-muted')
   );
@@ -804,22 +805,55 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
     cg.append(fCardCredit.l, fCardDebit.l, fPayoutDays.l);
     const fCardInst = mkField('Instruções para Cartão de Crédito/Débito', 'cardInstructions', pay.settings.card_instructions || '', 'textarea');
 
+    const mpHeading = el('h4', 'Conta Oficial Mercado Pago / Mercado Livre (Mercado, Carteira, Planos e Coletas)', 'adm-subhead');
+    const mpNote = el('p', 'Cadastre aqui a conta oficial do Mercado Livre / Mercado Pago da Etnias. Access Token e Webhook Secret são cifrados em repouso com AES-256-GCM e nunca são exibidos ao público.', 'adm-muted');
+    const mpg = el('div', undefined, 'org-form-grid');
+    const fMpLabel = mkField('Conta / E-mail oficial Mercado Livre · Mercado Pago', 'mpAccountLabel', pay.settings.mp_account_label || '', 'text', 'Ex.: financeiro@etnias.site ou CNPJ Etnias');
+    const fMpModeWrap = el('label', 'Ambiente Mercado Pago', 'org-field');
+    const mpModeSel = el('select');
+    [['sandbox', 'Sandbox (Testes)'], ['production', 'Produção (Recebimento real)']].forEach(([v, l]) => { const o = el('option', l); o.value = v; mpModeSel.append(o); });
+    mpModeSel.value = pay.settings.mp_mode === 'production' ? 'production' : 'sandbox';
+    fMpModeWrap.append(mpModeSel);
+    const fMpCheckout = mkField('Link oficial de pagamento Mercado Pago (HTTPS)', 'mpCheckoutUrl', pay.settings.mp_checkout_url || '', 'url', 'https://mpago.la/... ou https://link.mercadopago.com.br/...');
+    const fMpPublicKey = mkField('Public Key (Chave pública Mercado Pago)', 'mpPublicKey', pay.settings.mp_public_key || '', 'text', 'APP_USR-... ou TEST-...');
+    const fMpAccessToken = mkField('Access Token oficial (cifrado AES-256-GCM)', 'mpAccessToken', pay.settings.mp_access_token || '', 'text', 'APP_USR-... (deixe mascarado para manter)');
+    const fMpWebhook = mkField('Webhook Secret / Assinatura (cifrado AES-256-GCM)', 'mpWebhookSecret', pay.settings.mp_webhook_secret || '', 'text', 'Segredo de validação de notificações');
+    mpg.append(fMpLabel.l, fMpModeWrap, fMpCheckout.l, fMpPublicKey.l, fMpAccessToken.l, fMpWebhook.l);
+    const fMpInst = mkField('Instruções exibidas para pagamento via Mercado Pago / Mercado Livre', 'mpInstructions', pay.settings.mp_instructions || '', 'textarea');
+
+    let mpMods = { mercado: true, carteira: true, planos: true, coleta: true, eventos: true };
+    try { mpMods = { ...mpMods, ...JSON.parse(pay.settings.mp_modules || '{}') }; } catch {}
+    const mpModsRow = el('div', undefined, 'org-flags');
+    const mkMpCk = (label, checked) => {
+      const i = el('input'); i.type = 'checkbox'; i.checked = !!checked;
+      const l = el('label', undefined, 'org-check'); l.append(i, el('span', label));
+      return { i, l };
+    };
+    const ckMpMercado = mkMpCk('Mercado Pago no Mercado', mpMods.mercado !== false);
+    const ckMpCarteira = mkMpCk('Mercado Pago na Carteira', mpMods.carteira !== false);
+    const ckMpPlanos = mkMpCk('Mercado Pago nos Planos', mpMods.planos !== false);
+    const ckMpColeta = mkMpCk('Mercado Pago em Coletas', mpMods.coleta !== false);
+    const ckMpEventos = mkMpCk('Mercado Pago em Eventos', mpMods.eventos !== false);
+    mpModsRow.append(ckMpMercado.l, ckMpCarteira.l, ckMpPlanos.l, ckMpColeta.l, ckMpEventos.l);
+
     const fInst = mkField('Instruções exibidas ao pagador na tela de pagamento', 'displayInstructions', pay.settings.display_instructions || '', 'textarea');
 
-    let methods = { pix: true, transfer_manual: true, international: true, card: true };
+    let methods = { pix: true, transfer_manual: true, international: true, card: true, mercado_pago: pay.settings.mp_enabled === '1' };
     try { methods = { ...methods, ...JSON.parse(pay.settings.methods_enabled || '{}') }; } catch {}
     const mRow = el('div', undefined, 'org-flags');
     const ckPix = el('input'); ckPix.type = 'checkbox'; ckPix.checked = methods.pix !== false;
     const ckTr = el('input'); ckTr.type = 'checkbox'; ckTr.checked = methods.transfer_manual !== false;
     const ckCard = el('input'); ckCard.type = 'checkbox'; ckCard.checked = methods.card !== false;
+    const ckMp = el('input'); ckMp.type = 'checkbox'; ckMp.checked = pay.settings.mp_enabled === '1' || !!methods.mercado_pago;
     const ckIntl = el('input'); ckIntl.type = 'checkbox'; ckIntl.checked = methods.international !== false;
     const lp1 = el('label', undefined, 'org-check'); lp1.append(ckPix, el('span', 'Pix central ativo'));
     const lp2 = el('label', undefined, 'org-check'); lp2.append(ckTr, el('span', 'Transferência bancária / Conta bancária ativa'));
     const lpCard = el('label', undefined, 'org-check'); lpCard.append(ckCard, el('span', 'Cartão de Crédito e Débito ativo'));
+    const lpMp = el('label', undefined, 'org-check'); lpMp.append(ckMp, el('span', 'Mercado Pago / Mercado Livre ativo'));
     const lp3 = el('label', undefined, 'org-check'); lp3.append(ckIntl, el('span', 'Recebimento internacional ativo (PayPal USD/EUR/BRL)'));
-    mRow.append(lp1, lp2, lpCard, lp3);
+    mRow.append(lp1, lp2, lpCard, lpMp, lp3);
 
-    f.append(g, bankHeading, bg, cardHeading, cg, fCardInst.l, intlHeading, ig, fIntlInst.l, fInst.l, mRow);
+    f.append(g, bankHeading, bg, mpHeading, mpNote, mpg, fMpInst.l, mpModsRow, cardHeading, cg, fCardInst.l, intlHeading, ig, fIntlInst.l, fInst.l, mRow);
     if (pay.perms.settings) {
       const saveBtn = el('button', 'Salvar configurações financeiras', 'adm-btn is-primary'); saveBtn.type = 'submit';
       f.onsubmit = e => {
@@ -837,6 +871,21 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
           bankAccount: fBankAccount.i.value.trim(),
           bankAccountType: fBankType.i.value.trim(),
           bankHolderName: fBankHolder.i.value.trim(),
+          mpEnabled: ckMp.checked,
+          mpMode: mpModeSel.value,
+          mpAccountLabel: fMpLabel.i.value.trim(),
+          mpCheckoutUrl: fMpCheckout.i.value.trim(),
+          mpPublicKey: fMpPublicKey.i.value.trim(),
+          mpAccessToken: fMpAccessToken.i.value.trim(),
+          mpWebhookSecret: fMpWebhook.i.value.trim(),
+          mpInstructions: fMpInst.i.value.trim(),
+          mpModules: {
+            mercado: ckMpMercado.i.checked,
+            carteira: ckMpCarteira.i.checked,
+            planos: ckMpPlanos.i.checked,
+            coleta: ckMpColeta.i.checked,
+            eventos: ckMpEventos.i.checked
+          },
           cardCreditUrl: fCardCredit.i.value.trim(),
           cardDebitUrl: fCardDebit.i.value.trim(),
           cardInstructions: fCardInst.i.value.trim(),
@@ -852,7 +901,7 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
           intlInstructions: fIntlInst.i.value.trim(),
           expirationHours: Number(fExp.i.value) || 48,
           displayInstructions: fInst.i.value.trim(),
-          methodsEnabled: { pix: ckPix.checked, transfer_manual: ckTr.checked, card: ckCard.checked, international: ckIntl.checked }
+          methodsEnabled: { pix: ckPix.checked, transfer_manual: ckTr.checked, card: ckCard.checked, international: ckIntl.checked, mercado_pago: ckMp.checked }
         }, 'Configurações de Etnias Pagamentos salvas.');
       };
       f.append(saveBtn);
