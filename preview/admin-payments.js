@@ -604,7 +604,28 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
         })
       ));
     }
-    body.append(benCard, pCard);
+    const regList = Array.isArray(pay.registeredPayoutAccounts) ? pay.registeredPayoutAccounts : [];
+    const regCard = el('section', undefined, 'adm-card');
+    regCard.append(
+      el('h3', `Contas bancárias / PIX cadastradas pelas Páginas & Lojas (${regList.length})`),
+      el('p', 'Lista todas as contas enviadas pelos administradores de Páginas/Lojas para recebimento de repasses, mesmo antes da primeira venda.', 'adm-muted')
+    );
+    if (!regList.length) regCard.append(el('p', 'Nenhuma Página/Loja cadastrou conta PIX ou bancária para repasses ainda.', 'adm-empty'));
+    else {
+      regCard.append(table(
+        ['Página / Loja', 'Titular', 'CPF / CNPJ', 'Forma', 'Dados PIX / Bancários', 'Obs.', 'Atualizada em'],
+        regList.map(r => [
+          `${r.pageName}${r.shopEnabled ? '' : ' (Loja desativada)'}`,
+          r.holderName || '—',
+          el('code', r.holderDocument || '—'),
+          pill(r.method === 'both' ? 'PIX + Banco' : r.method === 'bank' ? 'Banco' : 'PIX', 'is-ok'),
+          r.summary,
+          r.notes || '—',
+          r.updatedAt ? `${fmtDate(r.updatedAt)} · ${r.updatedByName}` : '—'
+        ])
+      ));
+    }
+    body.append(regCard, benCard, pCard);
   }
 
   // 12. CONCILIAÇÃO BANCÁRIA
