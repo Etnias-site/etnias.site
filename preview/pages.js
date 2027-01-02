@@ -882,11 +882,16 @@ function manageSection(pg) {
       enableShopCb.checked = true;
       enableShopLab.append(enableShopCb, make('span', 'Ativar modo Loja (Página de Vendas) nesta página ao salvar'));
     }
+    const payErr = make('p', '', 'welcome-error');
+    payErr.role = 'alert';
+    payErr.hidden = true;
     const savePay = make('button', pa ? 'Atualizar conta para repasses' : 'Salvar conta para repasses', 'opy-primary');
     savePay.type = 'submit';
-    pf.append(mLab, idGrid, pixGroup, bankGroup, nLab, ...(enableShopLab ? [enableShopLab] : []), savePay);
+    pf.append(mLab, idGrid, pixGroup, bankGroup, nLab, ...(enableShopLab ? [enableShopLab] : []), payErr, savePay);
     pf.onsubmit = async e => {
       e.preventDefault();
+      payErr.hidden = true;
+      payErr.textContent = '';
       savePay.disabled = true;
       try {
         await change({
@@ -907,6 +912,8 @@ function manageSection(pg) {
         toast('Conta para repasses do Etnias salva com sucesso!');
         await paintPage(pg.id);
       } catch (er) {
+        payErr.textContent = er.message || 'Não foi possível salvar a conta para repasses.';
+        payErr.hidden = false;
         showError(er.message);
         savePay.disabled = false;
       }

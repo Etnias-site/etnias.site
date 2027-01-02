@@ -2254,6 +2254,36 @@ export function paymentsAdminView({ baseDir, state, actor, env = process.env }) 
       })
   };
 
+  const registeredPayoutAccounts = (state?.pages || [])
+    .filter(p => p?.store?.payoutAccount)
+    .map(p => {
+      const pa = p.store.payoutAccount;
+      const owner = accById.get(p.ownerId);
+      const parts = [];
+      if (pa.pixKey) parts.push(`PIX (${String(pa.pixKeyType || 'chave').toUpperCase()}): ${pa.pixKey}`);
+      if (pa.bankName) parts.push(`${pa.bankName} · Ag ${pa.agency || '—'} · Cc ${pa.accountNumber || '—'}${pa.accountType ? ` (${pa.accountType})` : ''}`);
+      return {
+        pageId: p.id,
+        pageName: p.name || 'Página sem nome',
+        ownerName: owner?.name || pa.updatedByName || '—',
+        shopEnabled: !!p.shopEnabled,
+        method: pa.method || 'pix',
+        holderName: pa.holderName || '',
+        holderDocument: pa.holderDocument || '',
+        pixKeyType: pa.pixKeyType || '',
+        pixKey: pa.pixKey || '',
+        bankName: pa.bankName || '',
+        agency: pa.agency || '',
+        accountNumber: pa.accountNumber || '',
+        accountType: pa.accountType || '',
+        notes: pa.notes || '',
+        summary: parts.join(' | ') || '—',
+        updatedAt: pa.updatedAt || p.updatedAt || p.createdAt || 0,
+        updatedByName: pa.updatedByName || owner?.name || '—'
+      };
+    })
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
   const confirmedRows = allPayments.filter(r => r.status === 'confirmed');
   const pendingRows = allPayments.filter(r => ['pending', 'proof_submitted', 'under_review'].includes(r.status));
   const kpis = {
@@ -2308,6 +2338,7 @@ export function paymentsAdminView({ baseDir, state, actor, env = process.env }) 
     },
     payouts,
     beneficiaries,
+    registeredPayoutAccounts,
     payoutCycle: nextPayoutCycleInfo(Date.now(), getSetting(db, 'payout_cycle_days', 'geral') || '1,15'),
     commissionRates: {
       mercado: moduleCommissionBps(db, 'mercado') / 100,
