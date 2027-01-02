@@ -5,7 +5,7 @@
 // aprovada (OPY_PLANS_MANUAL_PAYMENTS=1). Plano e verificação são independentes: plano nunca dá selo.
 import { readFileSync, existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { createPayment } from './payments.mjs';
+import { createPayment, payWithWallet } from './payments.mjs';
 import { localDataDir } from './store.mjs';
 import { debitWallet, walletView } from './wallet.mjs';
 
@@ -117,14 +117,38 @@ export function planAction(state, account, body, env = process.env, now = Date.n
       if (current.ativo && current.id === plan.id) fail(409, 'Este já é o seu plano ativo.');
       const priceCents = Math.max(100, Math.round((Number(plan.preco) || 19.9) * 100));
       const reqId = randomUUID();
-      debitWallet(state, account.id, priceCents, {
-        description: `Assinatura Plano ${plan.nome} (${plan.periodo === 'vitalicio' ? 'vitalício' : plan.periodo})`,
-        refType: 'plano',
-        refId: reqId,
-        byId: account.id,
-        byName: account.name || '',
-        now
-      });
+      let centralPay = null;
+      let debited = false;
+      try {
+        const created = createPayment({
+          baseDir: localDataDir(),
+          state,
+          userId: account.id,
+          beneficiaryId: '',
+          module: 'servicos',
+          referenceId: reqId,
+          amountCents: priceCents,
+          paymentMethod: 'pix',
+          description: `Assinatura Plano ${plan.nome} (${plan.periodo === 'vitalicio' ? 'vitalício' : plan.periodo})`,
+          metadata: { kind: 'plan', planId: plan.id, requestId: reqId, periodo: plan.periodo },
+          now
+        });
+        centralPay = created.payment;
+        payWithWallet({ baseDir: localDataDir(), state, actor: account, paymentId: centralPay.id, now });
+        debited = true;
+      } catch (err) {
+        if (err && err.status && err.status >= 400 && err.status < 500) throw err;
+      }
+      if (!debited) {
+        debitWallet(state, account.id, priceCents, {
+          description: `Assinatura Plano ${plan.nome} (${plan.periodo === 'vitalicio' ? 'vitalício' : plan.periodo})`,
+          refType: 'plano',
+          refId: reqId,
+          byId: account.id,
+          byName: account.name || '',
+          now
+        });
+      }
       account.plan = {
         id: plan.id,
         since: now,
@@ -140,6 +164,8 @@ export function planAction(state, account, body, env = process.env, now = Date.n
         periodDays: PERIOD_DAYS[plan.periodo] || 30,
         lifetime: plan.periodo === 'vitalicio',
         amountCents: priceCents,
+        paymentId: centralPay?.id || '',
+        transactionCode: centralPay?.transactionCode || '',
         source: 'carteira',
         status: 'ativo',
         createdAt: now,
