@@ -242,6 +242,18 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
   // 2. DESTINO DO DINHEIRO & CARTEIRAS DOS USUÁRIOS
   else if (subTab === 'destino') {
     const mc = pay.moneyControl || { bankBalanceCents: 0, walletsTotalCents: 0, walletsLedgerCents: 0, walletsCount: 0, thirdPartyTotalCents: 0, etniasOwnRevenueCents: 0, donationsTotalCents: 0, breakdown: [], wallets: [], recentFlows: [] };
+
+    const openPdfReport = ({ period, responsible, notes, includeWallets, includeFlows }) => {
+      const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      const w = window.open('', '_blank', 'width=960,height=740');
+      if (!w) { toast('Permita pop-ups para gerar o PDF do relatório.'); return; }
+      const breakdownHtml = mc.breakdown.map(b => `<tr><td><code>${esc(b.code)}</code></td><td>${esc(b.label)}</td><td>${esc(b.ownerLabel)}</td><td class="r">${esc(b.formatted)}</td></tr>`).join('');
+      const walletsHtml = includeWallets ? `<h2>Carteiras dos Usuários (${mc.wallets.length})</h2><table><thead><tr><th>Usuário</th><th class="r">Saldo atual</th><th class="r">Recarregado</th><th class="r">Gasto</th></tr></thead><tbody>${mc.wallets.length ? mc.wallets.map(u => `<tr><td>${esc(u.username ? `${u.name} (@${u.username})` : u.name)}</td><td class="r">${esc(u.balanceFormatted)}</td><td class="r">${esc(fmtBRL(u.totalCreditedCents))}</td><td class="r">${esc(fmtBRL(u.totalDebitedCents))}</td></tr>`).join('') : '<tr><td colspan="4">Nenhuma carteira com saldo.</td></tr>'}</tbody></table>` : '';
+      const flowsHtml = includeFlows ? `<h2>Rastreamento Origem → Destino (${mc.recentFlows.length})</h2><table><thead><tr><th>Data</th><th>Código</th><th>Pagador</th><th>Origem</th><th>Destino apontado</th><th class="r">Bruto</th></tr></thead><tbody>${mc.recentFlows.length ? mc.recentFlows.map(f => `<tr><td>${esc(fmtDate(f.createdAt))}</td><td><code>${esc(f.transactionCode)}</code></td><td>${esc(f.userName)}</td><td>${esc(f.sourceLabel)}</td><td>${esc(f.destinationLabel)} · ${esc(f.beneficiaryName)}</td><td class="r">${esc(f.grossFormatted)}</td></tr>`).join('') : '<tr><td colspan="6">Nenhuma movimentação confirmada.</td></tr>'}</tbody></table>` : '';
+      w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório Financeiro Etnias — ${esc(period)}</title><style>body{font-family:system-ui,-apple-system,sans-serif;color:#111;padding:24px;font-size:12px}h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:18px 0 8px;border-bottom:1px solid #ddd;padding-bottom:4px}.meta{color:#555;margin-bottom:14px}.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}.kpi{border:1px solid #ddd;border-radius:8px;padding:10px}.kpi small{display:block;color:#555}.kpi strong{font-size:15px}table{width:100%;border-collapse:collapse;margin-top:6px}th,td{border-bottom:1px solid #e5e5e5;padding:6px 8px;text-align:left}th{background:#f7f7f7}.r{text-align:right}@media print{body{padding:0}}</style></head><body><h1>Etnias Pagamentos · Relatório de Destino do Dinheiro &amp; Carteiras</h1><div class="meta">Período: <strong>${esc(period)}</strong> · Responsável: <strong>${esc(responsible)}</strong> · Emitido em: ${esc(new Date().toLocaleString('pt-BR'))}${notes ? `<br>Observações: ${esc(notes)}` : ''}</div><div class="kpis"><div class="kpi"><small>Banco Central (1001)</small><strong>${esc(fmtBRL(mc.bankBalanceCents))}</strong></div><div class="kpi"><small>Carteiras Usuários (2006)</small><strong>${esc(fmtBRL(mc.walletsLedgerCents))}</strong></div><div class="kpi"><small>Terceiros + Carteiras</small><strong>${esc(fmtBRL(mc.thirdPartyTotalCents))}</strong></div><div class="kpi"><small>Receita Livre Etnias</small><strong>${esc(fmtBRL(mc.etniasOwnRevenueCents))}</strong></div></div><h2>Mapa Contábil (Partidas Dobradas)</h2><table><thead><tr><th>Conta</th><th>Destino</th><th>Pertence a</th><th class="r">Saldo</th></tr></thead><tbody>${breakdownHtml}</tbody></table>${walletsHtml}${flowsHtml}<script>window.onload=function(){window.print();};</script></body></html>`);
+      w.document.close();
+    };
+
     const grid = el('div', undefined, 'adm-kpis');
     grid.append(
       kpi('Banco Central (1001)', fmtBRL(mc.bankBalanceCents), 'Total real em conta da Etnias'),
@@ -250,6 +262,44 @@ window.OpyAdminPaymentsView = function ({ data, el, btn, pill, table, fmtDate, a
       kpi('Receita Livre do Etnias', fmtBRL(mc.etniasOwnRevenueCents), `Inclui Doações ao Etnias: ${fmtBRL(mc.donationsTotalCents)}`)
     );
     body.append(grid);
+
+    const pdfCard = el('section', undefined, 'adm-card');
+    pdfCard.append(el('h3', 'Emitir relatório administrativo em PDF'));
+    const pdfForm = el('form', undefined, 'org-form');
+    const pdfGrid = el('div', undefined, 'org-form-grid');
+    const mkPdfInput = (lbl, val, ph = '') => {
+      const l = el('label', lbl, 'org-field');
+      const i = el('input'); i.type = 'text'; i.value = val; if (ph) i.placeholder = ph;
+      l.append(i); return { l, i };
+    };
+    const fPeriod = mkPdfInput('Período de referência', new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }));
+    const fResp = mkPdfInput('Responsável pela prestação de contas', 'Administração Etnias');
+    const fNotes = mkPdfInput('Observações (opcional)', '', 'Ex.: Conferência mensal de carteiras e doações');
+    pdfGrid.append(fPeriod.l, fResp.l, fNotes.l);
+    const pdfChecks = el('div', undefined, 'adm-actions');
+    const mkChk = (lbl, checked = true) => {
+      const l = el('label', undefined, 'adm-check');
+      const c = el('input'); c.type = 'checkbox'; c.checked = checked;
+      l.append(c, ' ', lbl); return { l, c };
+    };
+    const cWallets = mkChk('Incluir lista de Carteiras dos Usuários', true);
+    const cFlows = mkChk('Incluir tabela Origem → Destino', true);
+    const pdfSubmit = el('button', 'Baixar relatório em PDF', 'adm-btn is-primary');
+    pdfSubmit.type = 'submit';
+    pdfChecks.append(cWallets.l, cFlows.l, pdfSubmit);
+    pdfForm.onsubmit = e => {
+      e.preventDefault();
+      openPdfReport({
+        period: fPeriod.i.value.trim() || 'Atual',
+        responsible: fResp.i.value.trim() || 'Administração Etnias',
+        notes: fNotes.i.value.trim(),
+        includeWallets: cWallets.c.checked,
+        includeFlows: cFlows.c.checked
+      });
+    };
+    pdfForm.append(pdfGrid, pdfChecks);
+    pdfCard.append(pdfForm);
+    body.append(pdfCard);
 
     const mapCard = el('section', undefined, 'adm-card');
     mapCard.append(
