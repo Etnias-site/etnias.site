@@ -1259,3 +1259,7 @@ body.opy-preview #community-detail .feed-float.community-tabs>button[aria-presse
 :root[data-theme=dark] .saber-badge.is-warn{color:#fcd34d}
 :root[data-theme=dark] .saber-status-box.is-warn{color:#fde68a}
 :root[data-theme=dark] .saber-status-box.is-danger{color:#fca5a5}
+
+/* Confirmação visual clara ao salvar conta PIX/bancária para repasses em Páginas */
+.pg-payout-ok{margin:10px 0 6px;padding:10px 14px;border-radius:10px;border:1px solid rgba(31,157,85,.45);background:rgba(31,157,85,.14);color:#14532d;font-size:.92rem;font-weight:600;line-height:1.4}
+html[data-theme="dark"] .pg-payout-ok{background:rgba(31,157,85,.22);border-color:rgba(74,222,128,.45);color:#bbf7d0}

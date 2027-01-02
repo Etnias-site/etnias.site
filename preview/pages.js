@@ -885,13 +885,31 @@ function manageSection(pg) {
     const payErr = make('p', '', 'welcome-error');
     payErr.role = 'alert';
     payErr.hidden = true;
+    const payOk = make('p', '', 'pg-payout-ok');
+    payOk.role = 'status';
+    payOk.setAttribute('aria-live', 'polite');
+    let recentlySaved = false;
+    try {
+      const savedAt = Number(sessionStorage.getItem('opy-payout-saved:' + pg.id) || 0);
+      if (savedAt && Date.now() - savedAt < 60000) {
+        recentlySaved = true;
+        sessionStorage.removeItem('opy-payout-saved:' + pg.id);
+      }
+    } catch {}
+    if (recentlySaved) {
+      payOk.textContent = '✓ OK! Conta PIX/bancária salva com sucesso e enviada para o financeiro do Etnias.';
+      payOk.hidden = false;
+    } else {
+      payOk.hidden = true;
+    }
     const savePay = make('button', pa ? 'Atualizar conta para repasses' : 'Salvar conta para repasses', 'opy-primary');
     savePay.type = 'submit';
-    pf.append(mLab, idGrid, pixGroup, bankGroup, nLab, ...(enableShopLab ? [enableShopLab] : []), payErr, savePay);
+    pf.append(mLab, idGrid, pixGroup, bankGroup, nLab, ...(enableShopLab ? [enableShopLab] : []), payOk, payErr, savePay);
     pf.onsubmit = async e => {
       e.preventDefault();
       payErr.hidden = true;
       payErr.textContent = '';
+      payOk.hidden = true;
       savePay.disabled = true;
       try {
         await change({
@@ -909,7 +927,8 @@ function manageSection(pg) {
           accountType: atSel.value,
           notes: nIn.value
         });
-        toast('Conta para repasses do Etnias salva com sucesso!');
+        try { sessionStorage.setItem('opy-payout-saved:' + pg.id, String(Date.now())); } catch {}
+        toast('✓ OK! Conta para repasses salva e enviada ao financeiro do Etnias.');
         await paintPage(pg.id);
       } catch (er) {
         payErr.textContent = er.message || 'Não foi possível salvar a conta para repasses.';
